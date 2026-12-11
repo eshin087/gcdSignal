@@ -49,38 +49,20 @@ test("cache is bounded and expires stale responses", async (t) => {
   assert.equal(cachedFeed("/api/feeds/rss?test=25"), null);
 });
 test("cache keys normalize custom params and separate categories", () => {
-  assert.equal(feedUrl("reddit", "trending", { b: "2", a: "1" }), feedUrl("reddit", "trending", { a: "1", b: "2" }));
+  assert.equal(feedUrl("github", "trending", { b: "2", a: "1" }), feedUrl("github", "trending", { a: "1", b: "2" }));
   assert.notEqual(feedUrl("rss", "security"), feedUrl("rss", "research"));
 });
 
-test("Reddit fallback keeps the newest useful snapshot per feed and expires from original retrieval", async (t) => {
-  const start = Date.now();
-  let now = start;
-  t.mock.method(Date, "now", () => now);
-  const payload = (id, ageHours, stale = false) => ({
-    source: "reddit", items: id ? [{ id }] : [],
-    stale, fetchedAt: new Date(start - ageHours * 3600_000).toISOString(),
-  });
-  const url = feedUrl("reddit", "trending");
-  let next = payload("latest", 0);
-  t.mock.method(globalThis, "fetch", async () => ({ ok: true, json: async () => next }));
-  await loadFeed(url);
-  next = payload("old", 4, true);
-  assert.deepEqual(await loadFeed(url, true), payload("latest", 0, true));
-  assert.equal(cachedFeed(url).stale, true, "switching views cannot relabel fallback posts as live");
-  next = payload(null, 0);
-  assert.deepEqual((await loadFeed(url, true)).items, [], "quiet feeds are distinct from failures");
-  next = { error: "Unavailable", items: [] };
-  assert.deepEqual(await loadFeed(url, true), payload("latest", 0, true));
-  assert.equal(cachedFeed(url).stale, true);
-  next = payload("recovered", 0);
-  assert.deepEqual(await loadFeed(url), next, "a recovered feed replaces a failed refresh");
-  next = { error: "Unavailable", items: [] };
-  await assert.rejects(loadFeed(feedUrl("reddit", "research")), /Unavailable/);
-  const custom = feedUrl("reddit", "trending", { sub: "local" });
-  next = payload("custom", 23, true);
-  await loadFeed(custom);
-  now += 3600_001;
-  assert.equal(cachedFeed(custom), null);
-  await assert.rejects(loadFeed(custom), /expired/);
+test("restoring old browser caches skips retired posts and coverage without losing other feeds", (t) => {
+  const rows = [
+    ["/api/feeds/reddit", { source: "reddit", items: [{ id: "old" }] }],
+    ["/api/brief?phase=all", { top10: [{ sources: ["rss", "reddit"] }] }],
+    ["/api/brief?phase=all&window=72", { top10: [], health: { details: [{ id: "Reddit AI", status: "error" }] } }],
+    ["/api/feeds/rss?category=research", { source: "rss", items: [{ id: "keep" }] }],
+  ].map(([url, data]) => [url, { at: Date.now(), data }]);
+  globalThis.window = {};
+  globalThis.localStorage = { getItem: () => JSON.stringify(rows) };
+  t.after(() => { delete globalThis.window; delete globalThis.localStorage; });
+  for (const [url] of rows.slice(0, 3)) assert.equal(cachedFeed(url), null);
+  assert.equal(cachedFeed(rows[3][0]).items[0].id, "keep");
 });

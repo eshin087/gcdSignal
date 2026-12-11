@@ -1,14 +1,13 @@
-import type { PanelId, SourceId } from "./types";
+import type { LiveSourceId, PanelId, SourceId } from "./types";
 
 export interface BuiltInFeed {
   /** Built-in feed id doubles as the source id. */
-  id: SourceId;
-  source: SourceId;
+  id: LiveSourceId;
+  source: LiveSourceId;
   label: string;
 }
 
 export const BUILT_IN_FEEDS: BuiltInFeed[] = [
-  { id: "reddit", source: "reddit", label: "Reddit" },
   { id: "rss", source: "rss", label: "AI News" },
   { id: "youtube", source: "youtube", label: "YouTube" },
   { id: "bluesky", source: "bluesky", label: "Bluesky" },
@@ -41,7 +40,6 @@ export function isPanelId(v: string): v is PanelId {
 /** Default deck order includes X discoveries alongside AI News. */
 export const DEFAULT_ORDER: string[] = [
   "top10",
-  "reddit",
   "rss",
   "x-discovery",
   "youtube",
@@ -76,8 +74,7 @@ export function effectiveOrder(stored: string[], knownIds: string[]): string[] {
  * Every valid source id — deliberately NOT derived from BUILT_IN_FEEDS, since
  * stored custom feeds are validated against this list.
  */
-export const SOURCE_IDS: SourceId[] = [
-  "reddit",
+export const SOURCE_IDS: LiveSourceId[] = [
   "hackernews",
   "rss",
   "bluesky",
@@ -88,7 +85,7 @@ export const SOURCE_IDS: SourceId[] = [
 ];
 
 export const SOURCE_LABELS: Record<SourceId, string> = {
-  reddit: "Reddit",
+  reddit: "Reddit", // Legacy Library records only.
   hackernews: "Hacker News",
   rss: "AI News",
   bluesky: "Bluesky",
@@ -105,7 +102,7 @@ export const SOURCE_LABELS: Record<SourceId, string> = {
  * alpha hex onto these.
  */
 export const SOURCE_COLORS: Record<SourceId, string> = {
-  reddit: "var(--src-reddit)",
+  reddit: "var(--secondary)",
   hackernews: "var(--src-hackernews)",
   rss: "var(--src-rss)",
   bluesky: "var(--src-bluesky)",

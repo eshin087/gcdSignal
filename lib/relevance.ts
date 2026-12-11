@@ -2,14 +2,14 @@ import { AI_LEXICON } from "./ai-lexicon";
 import { classify, editorialText, isPrimarySource } from "./curation";
 import { keywordMatcher, makeMatcher } from "./fetch-helpers";
 import { isSiteWideOutlet } from "./sources/rss";
-import type { FeedItem, SourceId } from "./types";
+import type { FeedItem, LiveSourceId } from "./types";
 
 /**
  * Universal AI-relevance gate, applied centrally to every built-in feed
  * response. Policies are source-aware: sources that are AI by construction
  * (papers, gated 4chan) pass untouched; general-purpose search sources
  * (Hacker News, Bluesky, GitHub) must mention AI in the title; AI-scoped
- * outlets and subs get the balanced title-or-two-body-hits rule.
+ * outlets get the balanced title-or-two-body-hits rule.
  *
  * Audit that motivated this (2026-09-05, 1,204 live items): 7.4% off-topic
  * overall — HN 14.4% (Algolia prefix-matched "AI" to "Airbus"), YouTube
@@ -33,18 +33,6 @@ const consumerGpu = /\b(?:geforce|rtx|gtx|dlss|shield|gaming|gamers?|drivers?)\b
 const contextualHit = (text: string) => modelName.test(text) || claudeAssistant.test(text)
   || (ambiguousBrand.test(text) && modelContext.test(text)) || (nvidia.test(text) && !consumerGpu.test(text));
 
-/** Subreddits where nearly everything is AI by construction. */
-const AI_NATIVE_SUBS = new Set(
-  [
-    "artificial", "singularity", "openai", "claudeai", "localllama",
-    "machinelearning", "llmdevs", "huggingface", "ollama", "mlops",
-    "vibecoding", "chatgptcoding", "cursor", "githubcopilot",
-    "chatgptjailbreak", "artificialinteligence", "mlscaling",
-    "reinforcementlearning", "stablediffusion", "chatgpt", "bard", "geminiai",
-    "deepseek", "midjourney", "aivideo",
-  ].map((s) => s.toLowerCase())
-);
-
 /** Sparse strict sources may admit two body hits, but never bypass AI relevance. */
 const MIN_ITEMS = 5;
 
@@ -54,7 +42,7 @@ const LOOSER: Record<GatePolicy, GatePolicy> = {
   open: "open",
 };
 
-export function policyFor(source: SourceId, sourceMeta?: string): GatePolicy {
+export function policyFor(source: LiveSourceId, sourceMeta?: string): GatePolicy {
   switch (source) {
     case "papers":
     case "fourchan":
@@ -66,10 +54,6 @@ export function policyFor(source: SourceId, sourceMeta?: string): GatePolicy {
     case "github":
     case "youtube":
       return "balanced";
-    case "reddit": {
-      const sub = (sourceMeta ?? "").replace(/^r\//i, "").toLowerCase();
-      return AI_NATIVE_SUBS.has(sub) ? "balanced" : "strict";
-    }
     case "rss":
       return isSiteWideOutlet(sourceMeta ?? "") ? "strict" : "balanced";
   }
@@ -96,7 +80,7 @@ function passes(item: FeedItem, policy: GatePolicy): boolean {
  * exempt — the user chose them deliberately.
  */
 export function applyRelevance(
-  source: SourceId,
+  source: LiveSourceId,
   items: FeedItem[],
   { custom = false }: { custom?: boolean } = {}
 ): FeedItem[] {

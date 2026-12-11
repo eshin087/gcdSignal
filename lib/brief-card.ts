@@ -1,5 +1,5 @@
 import { SOURCE_LABELS } from "./feeds";
-import { discussionPlatform, reportingPublisher } from "./stories";
+import { reportingPublisher } from "./stories";
 import type { BriefStory, FeedItem, SourceId } from "./types";
 
 /** What a Brief card states about one story without opening its sources. */
@@ -41,9 +41,6 @@ export function briefAttribution(card: BriefCard): string[] {
   return card.excerpt.credit === card.origin ? [credit] : [card.origin, credit];
 }
 
-/** Vote totals that mean the same thing to a reader; views and likes do not. */
-const COUNTED: ReadonlySet<SourceId> = new Set<SourceId>(["hackernews", "reddit"]);
-
 /**
  * The headline member is chosen for its link, and a shared link often arrives
  * with no text or with a poster's remark. A publisher's own summary of the same
@@ -56,7 +53,7 @@ export function briefCard(story: BriefStory): BriefCard | null {
   if (!first) return null;
   const summarized = members.find((item) => ownFeed(item) && hasText(item)) ?? (hasText(first) ? first : undefined);
   const counted = members
-    .filter((item) => discussionPlatform(item) && COUNTED.has(item.source) && (item.score ?? 0) > 0)
+    .filter((item) => item.source === "hackernews" && (item.score ?? 0) > 0)
     .sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || a.id.localeCompare(b.id))[0];
   return {
     origin: originLabel(first),

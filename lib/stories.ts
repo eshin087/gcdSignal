@@ -17,7 +17,7 @@ export function canonicalUrl(value: string): string {
 }
 
 const socialHosts = new Set(["reddit.com", "old.reddit.com", "redd.it", "i.redd.it", "v.redd.it", "news.ycombinator.com", "bsky.app", "x.com", "twitter.com", "youtube.com", "youtu.be", "4chan.org"]);
-const socialSources = new Set<SourceId>(["reddit", "hackernews", "bluesky", "youtube", "fourchan"]);
+const socialSources = new Set<SourceId>(["hackernews", "bluesky", "youtube", "fourchan"]);
 const hostname = (value: string) => {
   try { return new URL(value).hostname.replace(/^www\./, "").toLowerCase(); } catch { return null; }
 };

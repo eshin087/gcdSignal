@@ -22,7 +22,7 @@ run on the server. Saved items, notes and reading history remain in the browser.
 | Fetch boundaries and security headers | [safe-fetch](../lib/safe-fetch.ts), [rss-fetch](../lib/rss-fetch.ts), [fetch-helpers](../lib/fetch-helpers.ts), [Next config](../next.config.ts) |
 
 The Brief source roster is separate from visible Deck columns: RSS/Hacker News
-load first; the full phase adds Reddit, YouTube and Papers. Changing a Deck
+load first. The full phase adds YouTube and Papers. Changing a Deck
 toggle alone does not change the Brief roster. AI on X is a separate
 column on the homepage and in Deck with its own discovery endpoint.
 
@@ -35,7 +35,7 @@ column on the homepage and in Deck with its own discovery endpoint.
 | IndexedDB gcdsignal:library, schema v1 | [library](../lib/library.ts), use-library | Story-identity records plus metadata; ordinary items roll off after 30 days/5,000 records. Saved/followed/noted/collection items are exempt. |
 | gcdsignal:saved | [library initialization](../lib/library.ts) | Legacy saves migrate; do not delete originals on failed migration. |
 | gcdsignal:x-links:v1 | XReadingPanel | Up to 50 links and separate export. Failed saves are retained in this tab across view navigation, not browser reload. |
-| gcdsignal:feed-cache:v2 | [feed-cache](../lib/feed-cache.ts) | Bounded browser response cache; shared by consumers and disposable. |
+| gcdsignal:feed-cache:v2 | [feed-cache](../lib/feed-cache.ts) | Shared, bounded response cache. Restoring it skips retired feeds and affected Briefs. |
 
 Library backups are separate from preferences and X-link exports. Changing
 story identity affects reading, saving, following and merging, not only the

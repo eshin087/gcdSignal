@@ -1,7 +1,7 @@
 "use client";
 
 import { useDeferredValue, useMemo, useRef, useState } from "react";
-import { SOURCE_LABELS } from "@/lib/feeds";
+import { SOURCE_IDS, SOURCE_LABELS } from "@/lib/feeds";
 import { CATEGORIES } from "@/lib/categories";
 import {
   exportLibrary, importLibrary, markRead, MAX_IMPORT_BYTES, removeLibrarySearch,
@@ -88,7 +88,7 @@ export default function LibraryView({ query, onQueryChange, items = EMPTY_ITEMS 
       <details className="library-filters">
         <summary>More filters{filterSummary && " · " + filterSummary}</summary>
       <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <label className="grid gap-1 text-xs text-zinc-600 dark:text-zinc-400">Source<select className={CONTROL} value={filters.source ?? ""} onChange={(event) => updateFilter({ source: event.target.value })}><option value="">All sources</option>{Object.entries(SOURCE_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
+        <label className="grid gap-1 text-xs text-zinc-600 dark:text-zinc-400">Source<select className={CONTROL} value={filters.source ?? ""} onChange={(event) => updateFilter({ source: event.target.value })}><option value="">All sources</option>{SOURCE_IDS.map((id) => <option key={id} value={id}>{SOURCE_LABELS[id]}</option>)}</select></label>
         <label className="grid gap-1 text-xs text-zinc-600 dark:text-zinc-400">Topic<select className={CONTROL} value={filters.topic ?? ""} onChange={(event) => updateFilter({ topic: event.target.value })}><option value="">All topics</option>{Object.entries(CATEGORIES).filter(([id]) => id !== "trending").map(([id, category]) => <option key={id} value={id}>{category.label}</option>)}</select></label>
         <label className="grid gap-1 text-xs text-zinc-600 dark:text-zinc-400">Content type<select className={CONTROL} value={filters.kind ?? ""} onChange={(event) => updateFilter({ kind: event.target.value })}><option value="">All types</option>{["News", "Release", "Tool", "Tutorial", "Research", "Security", "Discussion", "Commentary"].map((kind) => <option key={kind}>{kind}</option>)}</select></label>
         <label className="grid gap-1 text-xs text-zinc-600 dark:text-zinc-400">Published since<input type="date" className={`${CONTROL} min-w-0`} value={filters.after ?? ""} onChange={(event) => updateFilter({ after: event.target.value })} /></label>

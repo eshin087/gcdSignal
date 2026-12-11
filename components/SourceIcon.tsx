@@ -3,7 +3,6 @@ import {
   siBluesky,
   siGithub,
   siHuggingface,
-  siReddit,
   siRss,
   siYcombinator,
   siYoutube,
@@ -12,7 +11,6 @@ import { SOURCE_COLORS } from "@/lib/feeds";
 import type { SourceId } from "@/lib/types";
 
 const ICONS: Partial<Record<SourceId, { path: string }>> = {
-  reddit: siReddit,
   bluesky: siBluesky,
   fourchan: si4chan,
   rss: siRss,

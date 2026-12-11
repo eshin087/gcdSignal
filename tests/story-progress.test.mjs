@@ -48,7 +48,7 @@ test("Brief picks surviving qualified reporting and clears muted source links an
   const primary = item("primary", "Introducing GPT-6", { url: "https://openai.com/index/gpt-6", comments: 100 });
   const tutorial = item("guide", "How to build with GPT-6", { url: "https://anthropic.com/news/guide" });
   const report = item("report", "OpenAI releases GPT-6", { comments: 4 });
-  const repost = item("repost", report.title, { source: "reddit", url: "https://reddit.com/r/ai/comments/one", externalUrl: report.url, comments: 7 });
+  const repost = item("repost", report.title, { source: "hackernews", url: "https://news.ycombinator.com/item?id=2", externalUrl: report.url, comments: 7 });
   const input = { ...story([primary, tutorial, report, repost]), primaryUrl: primary.url, discussUrl: primary.url, publishers: ["openai.com"] };
   const result = visibleBriefStory(input, { ...broad, mutedOutlets: ["openai.com"] }, "trending", new Map(), 24);
   assert.equal(result.title, report.title);
@@ -57,7 +57,7 @@ test("Brief picks surviving qualified reporting and clears muted source links an
   assert.equal(result.primaryUrl, undefined);
   assert.equal(result.reasons.includes("Includes a primary source"), false);
   assert.deepEqual(result.publishers, ["anthropic.com", "news.example"]);
-  assert.deepEqual(result.platforms, ["reddit"]);
+  assert.deepEqual(result.platforms, ["hackernews"]);
   assert.equal(result.comments, 11);
   assert.equal(result.discussUrl, repost.url);
   assert.equal(result.members.some((member) => member.id === "primary"), false);
@@ -80,6 +80,7 @@ test("Following respects author/outlet mutes even for explicit follows or term m
     { item: item("outlet", "Anthropic announces AI model", { url: "https://muted.example/news" }), lastSeenAt: now + 1 },
     { item: item("allowed", "Anthropic announces AI model"), lastSeenAt: now },
     { item: item("old", "Anthropic announces AI model", { timestamp: new Date(now - 73 * 3600000).toISOString() }), followedAt: 1000, lastSeenAt: now },
+    { item: item("retired", "Anthropic announces AI model", { source: "reddit" }), followedAt: 1000, lastSeenAt: now },
     { item: item("dismissed", "Anthropic announces AI model"), dismissedAt: 1000, followedAt: 1000, lastSeenAt: now },
   ];
   const prefs = { ...broad, mutedAuthors: ["rss:muted writer"], mutedOutlets: ["muted.example"] };

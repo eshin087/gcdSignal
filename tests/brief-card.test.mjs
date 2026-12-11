@@ -10,7 +10,7 @@ const item = (id, extra = {}) => ({ id, source: "rss", title: "Lab releases a ne
 const story = (members, extra = {}) => ({ id: "story", title: members[0].title, url: members[0].url, sources: [], timestamp: at, members, ...extra });
 
 test("a shared link with no text borrows a publisher's summary and credits that publisher", () => {
-  const shared = item("post", { source: "reddit", url: "https://reddit.com/r/ai/comments/one", externalUrl: "https://lab.example/news/model", sourceMeta: "r/ai", score: 801, comments: 205 });
+  const shared = item("post", { source: "hackernews", url: "https://news.ycombinator.com/item?id=2", externalUrl: "https://lab.example/news/model", sourceMeta: "Hacker News", score: 801, comments: 205 });
   const report = item("report", { sourceMeta: "The Outlet", excerpt: " The lab announced two models today. " });
   const thread = item("thread", { source: "hackernews", url: "https://news.ycombinator.com/item?id=1", externalUrl: "https://lab.example/news/model", score: 950, comments: 576 });
   const card = briefCard(story([shared, report, thread], { publishers: ["lab.example", "news.example"], comments: 781 }));
@@ -32,10 +32,10 @@ test("a publisher's own excerpt stays with its headline", () => {
 });
 
 test("a poster's remark is a last resort and is credited to where it was posted, not the linked site", () => {
-  const shared = item("post", { source: "reddit", url: "https://reddit.com/r/ai/comments/one", externalUrl: "https://lab.example/news/model", sourceMeta: "r/ai", excerpt: "This looks big." });
+  const shared = item("post", { source: "hackernews", url: "https://news.ycombinator.com/item?id=2", externalUrl: "https://lab.example/news/model", sourceMeta: "Hacker News", excerpt: "This looks big." });
   const alone = briefCard(story([shared]));
   assert.equal(alone.origin, "lab.example");
-  assert.deepEqual(alone.excerpt, { text: "This looks big.", credit: "r/ai" });
+  assert.deepEqual(alone.excerpt, { text: "This looks big.", credit: "Hacker News" });
   const report = item("report", { sourceMeta: "The Outlet", excerpt: "The publisher's account." });
   assert.equal(briefCard(story([shared, report])).excerpt.credit, "The Outlet");
   // A discussion thread's own text never describes someone else's reporting.
@@ -44,9 +44,9 @@ test("a poster's remark is a last resort and is credited to where it was posted,
 });
 
 test("the evidence line names the link's site and the excerpt's author whenever they differ", () => {
-  const shared = item("post", { source: "reddit", url: "https://reddit.com/r/ai/comments/one", externalUrl: "https://lab.example/news/model", sourceMeta: "r/ai", excerpt: "This looks big." });
+  const shared = item("post", { source: "hackernews", url: "https://news.ycombinator.com/item?id=2", externalUrl: "https://lab.example/news/model", sourceMeta: "Hacker News", excerpt: "This looks big." });
   // The poster's own remark on a shared link: the reader still sees where the headline leads.
-  assert.deepEqual(briefAttribution(briefCard(story([shared]))), ["lab.example", "Excerpt · r/ai"]);
+  assert.deepEqual(briefAttribution(briefCard(story([shared]))), ["lab.example", "Excerpt · Hacker News"]);
   const report = item("report", { sourceMeta: "The Outlet", excerpt: "The publisher's account." });
   assert.deepEqual(briefAttribution(briefCard(story([{ ...shared, excerpt: undefined }, report]))), ["lab.example", "Excerpt · The Outlet"]);
   assert.deepEqual(briefAttribution(briefCard(story([report]))), ["Excerpt · The Outlet"]);
@@ -55,7 +55,7 @@ test("the evidence line names the link's site and the excerpt's author whenever 
 
 test("only comparable vote totals are shown, and views are never called points", () => {
   const video = item("video", { source: "youtube", url: "https://youtube.com/watch?v=abc", score: 640000 });
-  const unscored = item("post", { source: "reddit", url: "https://reddit.com/r/ai/comments/one", sourceMeta: "r/ai" });
+  const unscored = item("post", { source: "hackernews", url: "https://news.ycombinator.com/item?id=2", sourceMeta: "Hacker News" });
   const card = briefCard(story([item("report"), video, unscored]));
   assert.equal(card.points, undefined);
   assert.equal(briefCard({ ...story([item("report")]), members: [] }), null);
@@ -66,7 +66,7 @@ test("origin names a publisher's feed, else the linked site, else the community"
   const via = item("aggregated", { sourceMeta: "Aggregator", externalUrl: "https://lab.example/report", excerpt: "New release" });
   assert.deepEqual(briefAttribution(briefCard(story([via]))), ["lab.example", "Excerpt · Aggregator"]);
   assert.equal(originLabel(item("b")), "news.example");
-  assert.equal(originLabel(item("c", { source: "reddit", url: "https://reddit.com/r/ai/comments/one", sourceMeta: "r/ai" })), "r/ai");
+  assert.equal(originLabel(item("c", { source: "hackernews", url: "https://news.ycombinator.com/item?id=2", sourceMeta: "Hacker News" })), "Hacker News");
 });
 
 test("excerpt text drops image captions and link-only list items but keeps prose", () => {

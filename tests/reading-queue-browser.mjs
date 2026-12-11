@@ -17,7 +17,7 @@ async function setup({ failWrite = false, corrupt = false } = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
   await context.addInitScript(({ failWrite, corrupt, key }) => {
     if (!sessionStorage.getItem("queue-fixture-seeded")) {
-      localStorage.setItem("gcdsignal:prefs", JSON.stringify({ v: 9, view: "deck", refreshMs: 0, hidden: ["top10", "bluesky", "fourchan", "github", "papers", "youtube", "reddit", "hackernews"] }));
+      localStorage.setItem("gcdsignal:prefs", JSON.stringify({ v: 9, view: "deck", refreshMs: 0, hidden: ["top10", "bluesky", "fourchan", "github", "papers", "youtube", "hackernews"] }));
       localStorage.setItem("gcdsignal:x-links:v1", '["https://x.com/KeepBookmark/status/999"]');
       if (corrupt) localStorage.setItem(key, "unreadable prior queue");
       sessionStorage.setItem("queue-fixture-seeded", "1");

@@ -114,7 +114,7 @@ export default function BriefView({ refreshKey, category, onFocus, focusActive =
         const signals = card ? [
           ...briefAttribution(card),
           ...(card.publishers > 1 ? [card.publishers + " publishers"] : []),
-          ...(card.points ? [`${formatFeedCount(card.points.count)} ${card.points.platform === "reddit" ? (card.points.count === 1 ? "upvote" : "upvotes") : card.points.count === 1 ? "point" : "points"} on ${SOURCE_LABELS[card.points.platform]}`] : []),
+          ...(card.points ? [`${formatFeedCount(card.points.count)} ${card.points.count === 1 ? "point" : "points"} on ${SOURCE_LABELS[card.points.platform]}`] : []),
           ...(card.comments ? [`${formatFeedCount(card.comments)} ${card.comments === 1 ? "comment" : "comments"}`] : []),
         ] : [];
         const plate = art[index];

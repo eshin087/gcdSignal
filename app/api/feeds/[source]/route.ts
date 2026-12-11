@@ -42,8 +42,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ source: str
       const checkedAt = health.details?.map((detail) => detail.checkedAt ?? "").sort().at(-1);
       const result: FeedResponse = { schemaVersion: 2, source, items, health, fetchedAt: checkedAt || new Date().toISOString(),
         ...(health.succeeded === 0 && health.details?.some((detail) => detail.status === "stale") ? { stale: true } : {}) };
-      // A quiet listing is valid, but is not a useful backup during an outage.
-      if (!result.stale && (source !== "reddit" || items.length)) rememberGood(cacheKey, result);
+      if (!result.stale) rememberGood(cacheKey, result);
       return result;
     } catch {
       const cached = recallGood<FeedResponse>(cacheKey);

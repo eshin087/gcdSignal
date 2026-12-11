@@ -1,4 +1,4 @@
-import type { BriefResponse, FeedResponse } from "./types";
+import type { BriefResponse, BriefStory, FeedResponse, SourceHealth } from "./types";
 import { feedCacheMs } from "./source-health";
 
 type Payload = FeedResponse | BriefResponse;
@@ -12,14 +12,6 @@ const inflight = new Map<string, Promise<Payload>>();
 let hydrated = false;
 let persistTimer: ReturnType<typeof setTimeout> | undefined;
 
-// A server fallback can already be hours old on arrival. Its original
-// retrieval time, not the last retry, limits how long it can be shown.
-function snapshotTime(data: Payload, received: number) {
-  if (!("source" in data) || data.source !== "reddit") return received;
-  const fetched = Date.parse(data.fetchedAt);
-  return Number.isFinite(fetched) ? Math.min(received, fetched) : 0;
-}
-
 function hydrate() {
   if (hydrated || typeof window === "undefined") return;
   hydrated = true;
@@ -32,8 +24,12 @@ function hydrate() {
       if (typeof url === "string" && url.startsWith("/api/") && entry && typeof entry.at === "number"
         && Date.now() - entry.at < TTL && entry.at <= Date.now() && entry.data
         && (Array.isArray(entry.data.items) || Array.isArray(entry.data.top10))) {
-        entry.at = snapshotTime(entry.data, entry.at);
-        if (Date.now() - entry.at < TTL && (entry.data.source !== "reddit" || entry.data.items?.length)) memory.set(url, entry);
+        // Older full Briefs can contain retired posts, even as secondary links.
+        const { source, top10, health } = entry.data;
+        if (source === "reddit"
+          || (Array.isArray(top10) && top10.some((story: BriefStory) => story?.sources?.includes("reddit")))
+          || (Array.isArray(health?.details) && health.details.some((detail: SourceHealth) => /^reddit\b/i.test(detail?.id)))) continue;
+        memory.set(url, entry);
       }
     }
   } catch { /* Storage may be disabled. */ }
@@ -41,7 +37,7 @@ function hydrate() {
 
 function remember(url: string, data: Payload) {
   memory.delete(url);
-  memory.set(url, { data, at: snapshotTime(data, Date.now()) });
+  memory.set(url, { data, at: Date.now() });
   while (memory.size > MAX_ENTRIES) memory.delete(memory.keys().next().value!);
   if (typeof window === "undefined") return;
   clearTimeout(persistTimer);
@@ -62,14 +58,6 @@ export function cachedFeed<T extends Payload>(url: string): T | null {
   return { ...entry.data, stale: entry.data.stale || Date.now() - entry.at >= FRESH_MS } as T;
 }
 
-function fallback<T extends Payload>(url: string, previous: T): T {
-  const stale = { ...previous, stale: true };
-  // Navigating away and back must not turn a failed Reddit refresh green.
-  // Keep the original date so retries never extend the snapshot's lifetime.
-  if ("source" in stale && stale.source === "reddit") remember(url, stale);
-  return stale;
-}
-
 /** Shared by all views. No personal preferences are sent to the server. */
 export function loadFeed<T extends Payload>(url: string, fresh = false): Promise<T> {
   hydrate();
@@ -83,23 +71,11 @@ export function loadFeed<T extends Payload>(url: string, fresh = false): Promise
       const response = await fetch(url, { signal: AbortSignal.timeout(30000) });
       const data = await response.json();
       if (!response.ok || data.error || (!Array.isArray(data.items) && !Array.isArray(data.top10))) throw new Error(data.error ?? `HTTP ${response.status}`);
-      if (data.source === "reddit") {
-        const at = snapshotTime(data, Date.now());
-        if (Date.now() - at >= TTL) throw new Error("Reddit snapshot expired");
-        const previous = cachedFeed<FeedResponse>(url);
-        if (previous?.items.length && (Date.parse(previous.fetchedAt) > at || (data.stale && !data.items.length))) {
-          return fallback(url, previous) as T;
-        }
-        if (!data.items.length) {
-          if (previous) fallback(url, previous);
-          return data as T;
-        }
-      }
       remember(url, data);
       return data as T;
     } catch (error) {
       const previous = cachedFeed<T>(url);
-      if (previous) return fallback(url, previous);
+      if (previous) return { ...previous, stale: true };
       throw error;
     }
   })();

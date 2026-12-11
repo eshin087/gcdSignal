@@ -52,7 +52,7 @@ function isCustomFeed(x: unknown): x is CustomFeed {
 export function parsePrefs(raw: string | null): Prefs {
   try {
     if (!raw) return DEFAULT_PREFS;
-    const p = JSON.parse(raw) as Omit<Partial<Prefs>, "v"> & { v?: number };
+    const p = JSON.parse(raw) as Omit<Partial<Prefs>, "v" | "custom"> & { v?: number; custom?: unknown };
     if (typeof p?.v !== "number" || !Number.isInteger(p.v) || p.v < 1 || p.v > 10) return DEFAULT_PREFS;
     let hidden = Array.isArray(p.hidden)
       ? p.hidden.filter((x): x is string => typeof x === "string")
@@ -84,6 +84,9 @@ export function parsePrefs(raw: string | null): Prefs {
       order = [...order];
       order.splice(order.indexOf("rss") + 1, 0, "x-discovery");
     }
+    // Prune retired feeds without changing the reader's other Deck choices.
+    const custom = Array.isArray(p.custom) ? p.custom : [];
+    const retired = new Set(["reddit", ...custom.filter((feed) => feed?.source === "reddit").map((feed) => feed.id)]);
     return {
       v: 10,
       contentMode: p.v >= 7 && p.contentMode === "builder" ? "builder" : "broad",
@@ -91,14 +94,14 @@ export function parsePrefs(raw: string | null): Prefs {
       mutedAuthors: Array.isArray(p.mutedAuthors) ? p.mutedAuthors.filter((s): s is string => typeof s === "string").slice(0, 200) : [],
       mutedOutlets: Array.isArray(p.mutedOutlets) ? p.mutedOutlets.filter((s): s is string => typeof s === "string").slice(0, 200) : [],
       category: typeof p.category === "string" && Object.hasOwn(CATEGORIES, p.category) ? p.category : "trending",
-      hidden,
-      custom: Array.isArray(p.custom) ? p.custom.filter(isCustomFeed) : [],
+      hidden: hidden.filter((id) => !retired.has(id)),
+      custom: custom.filter(isCustomFeed),
       refreshMs: isValidRefreshMs(p.refreshMs) ? p.refreshMs : DEFAULT_REFRESH_MS,
       textScale: isTextScale(p.textScale) ? p.textScale : "md",
       sortMode: isSortMode(p.sortMode) ? p.sortMode : "signal",
       // The retired standalone X view opens the homepage, where its column lives.
       view: p.v >= 7 && (p.view === "deck" || p.view === "library") ? p.view : "brief",
-      order,
+      order: order.filter((id) => !retired.has(id)),
       density: p.density === "compact" ? "compact" : "comfortable",
     };
   } catch {

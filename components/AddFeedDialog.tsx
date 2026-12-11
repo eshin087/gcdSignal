@@ -1,14 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import type { CustomFeed, SourceId } from "@/lib/types";
+import type { CustomFeed, LiveSourceId } from "@/lib/types";
 import Modal from "./Modal";
 
 const INPUT_CLS =
   "w-full rounded-lg border border-black/10 bg-black/[0.02] px-2.5 py-1.5 text-sm outline-none placeholder:text-zinc-400 focus:border-teal-500/60 focus:ring-2 focus:ring-teal-500/20 dark:border-white/15 dark:bg-white/[0.03] dark:placeholder:text-zinc-600";
 
-const SOURCE_OPTIONS: Array<{ id: SourceId; label: string }> = [
-  { id: "reddit", label: "Subreddit" },
+const SOURCE_OPTIONS: Array<{ id: LiveSourceId; label: string }> = [
   { id: "rss", label: "RSS / news site" },
   { id: "youtube", label: "YouTube channel" },
   { id: "github", label: "GitHub search" },
@@ -17,8 +16,7 @@ const SOURCE_OPTIONS: Array<{ id: SourceId; label: string }> = [
   { id: "fourchan", label: "4chan board" },
 ];
 
-const FIELD_META: Partial<Record<SourceId, { label: string; placeholder: string }>> = {
-  reddit: { label: "Subreddit (joins with + allowed)", placeholder: "StableDiffusion or ai+robotics" },
+const FIELD_META: Partial<Record<LiveSourceId, { label: string; placeholder: string }>> = {
   rss: { label: "Feed URL", placeholder: "https://example.com/feed.xml" },
   youtube: { label: "Channel ID or channel URL", placeholder: "UCXUPKJO5MZQN11PqgIvyuvQ" },
   github: { label: "Search query or topic", placeholder: "llm agents" },
@@ -28,20 +26,13 @@ const FIELD_META: Partial<Record<SourceId, { label: string; placeholder: string 
 };
 
 function buildFeed(
-  source: SourceId,
+  source: LiveSourceId,
   value: string,
   extra: string
 ): { feed?: Omit<CustomFeed, "id">; error?: string } {
   const v = value.trim();
   if (!v) return { error: "Required field is empty" };
   switch (source) {
-    case "reddit": {
-      const sub = v.replace(/^\/?r\//i, "");
-      if (!/^[A-Za-z0-9_]{2,21}(\+[A-Za-z0-9_]{2,21})*$/.test(sub)) {
-        return { error: "Invalid subreddit name" };
-      }
-      return { feed: { source, label: `r/${sub}`, params: { sub } } };
-    }
     case "rss": {
       let parsed: URL;
       try {
@@ -93,7 +84,7 @@ export default function AddFeedDialog({
   onClose: () => void;
   onAdd: (feed: CustomFeed) => void;
 }) {
-  const [source, setSource] = useState<SourceId>("reddit");
+  const [source, setSource] = useState<LiveSourceId>("rss");
   const [value, setValue] = useState("");
   const [extra, setExtra] = useState("");
   const [testing, setTesting] = useState(false);
@@ -154,7 +145,7 @@ export default function AddFeedDialog({
           <select
             value={source}
             onChange={(e) => {
-              setSource(e.target.value as SourceId);
+              setSource(e.target.value as LiveSourceId);
               setError(null);
             }}
             // Explicit colors + color-scheme: the OS-rendered option list doesn't

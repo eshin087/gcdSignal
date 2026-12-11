@@ -151,7 +151,7 @@ export function authorKey(item: FeedItem): string {
 }
 
 export function outletKey(item: FeedItem): string {
-  if (item.sourceMeta && ["reddit", "youtube"].includes(item.source)) return item.source + ":" + item.sourceMeta.toLowerCase();
+  if (item.sourceMeta && item.source === "youtube") return item.source + ":" + item.sourceMeta.toLowerCase();
   try { return new URL(item.externalUrl ?? item.url).hostname.replace(/^www\./, "").toLowerCase(); }
   catch { return item.source; }
 }

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { cachedFeed, feedUrl, loadFeed } from "./feed-cache";
 import { archiveItems } from "./library";
 import { getSeenSnapshot, seenKey } from "./use-seen";
-import type { CategoryId, FeedItem, FeedResponse, SourceId } from "./types";
+import type { CategoryId, FeedItem, FeedResponse, LiveSourceId } from "./types";
 
 export type FeedStatus = "loading" | "ok" | "error";
 interface Result { url: string; data: FeedResponse; unseen: FeedItem[]; seenTail: FeedItem[] }
@@ -14,7 +14,7 @@ function partition(url: string, data: FeedResponse): Result {
   return { url, data, unseen: data.items.filter((it) => !seen.has(seenKey(it))), seenTail: data.items.filter((it) => seen.has(seenKey(it))) };
 }
 
-export function useFeed(source: SourceId, params: Record<string, string> | undefined, category: CategoryId, refreshKey: number, shouldHold?: () => boolean) {
+export function useFeed(source: LiveSourceId, params: Record<string, string> | undefined, category: CategoryId, refreshKey: number, shouldHold?: () => boolean) {
   const url = feedUrl(source, category, params);
   const [attempt, setAttempt] = useState(0);
   const freshRef = useRef(false);
@@ -42,7 +42,7 @@ export function useFeed(source: SourceId, params: Record<string, string> | undef
       if (!alive) return;
       void archiveItems(data.items);
       const next = partition(url, data);
-      if (old && !fresh && hold.current?.() && (source !== "reddit" || cached)) {
+      if (old && !fresh && hold.current?.()) {
         setPending(next);
         // A refresh with identical rows has no "new" button to apply it.
         // Update its date and status without moving the reader's position.
@@ -54,11 +54,10 @@ export function useFeed(source: SourceId, params: Record<string, string> | undef
       } else setResult(next);
     }).catch((error) => {
       if (!alive) return;
-      if (source === "reddit" && !cachedFeed(url)) setResult(null);
       setFailure({ url, message: error instanceof Error ? error.message : "Fetch failed" });
     });
     return () => { alive = false; };
-  }, [url, source, refreshKey, attempt]);
+  }, [url, refreshKey, attempt]);
 
   const current = result?.url === url ? result : null;
   const parked = pending?.url === url ? pending : null;
@@ -71,7 +70,6 @@ export function useFeed(source: SourceId, params: Record<string, string> | undef
     unseen: current?.unseen ?? EMPTY, seenTail: current?.seenTail ?? EMPTY,
     status: (current ? "ok" : error ? "error" : "loading") as FeedStatus,
     error, stale: Boolean(current?.data.stale || current?.data.health?.degraded || (current && error)), fetchedAt: current?.data.fetchedAt ?? null,
-    health: current?.data.health,
     partial: Boolean(current?.data.health?.degraded && current.data.health.succeeded && !current.data.stale && !error),
     pendingCount, apply, refetch, requestKey: url,
   };

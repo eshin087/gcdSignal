@@ -21,13 +21,14 @@ The default is **Brief + All AI**, not Builder. Selection uses transparent rules
 Server adapters normalize source data into feed items. Availability, metrics and coverage vary; no source supplies an exhaustive view of AI news.
 
 - **AI News:** curated editorial RSS plus verified primary feeds including OpenAI, Google AI, Google Research and Hugging Face. Techmeme's curated headlines are credited to the publisher each one links, not to Techmeme. Anthropic and Microsoft AI newsroom links are provided as direct links, not claimed as live feed integrations.
-- **Reddit** uses optional OAuth credentials and a best-effort public listing. When a refresh fails, Deck shows the last usable posts for that feed for up to 24 hours with their retrieval date and local time. Use **Retry** or **Open communities on Reddit**. On a first visit, the community links may be the only option. A partial listing and a feed with no matching posts have separate messages.
 - **YouTube:** an optional YOUTUBE_API_KEY enables API search; curated channel RSS is the fallback. Quotas and channel availability still apply.
 - **Hacker News:** the past week's stories that drew real attention plus the live front page, filtered by the AI rules. Topic columns add a keyword search.
 - **Bluesky:** an optional Deck source, disabled by default and excluded from the Brief because of recurring connection errors. Explicit custom feeds and a later choice to enable its column remain available.
 - **Papers / GitHub / 4chan:** optional Deck columns. GitHub shows recently active repositories ranked by existing stars, not measured star growth. Papers combine Hugging Face and arXiv, and a featured paper is dated by the day it was featured; 4chan is text-only, opt-in and hidden by default.
 
-Custom feeds support subreddit groups, RSS URLs, YouTube channels, GitHub/Hacker News/Bluesky searches and 4chan boards. Their explicitly chosen scope is kept across topic changes; author/outlet mutes still apply.
+Custom feeds support RSS URLs, YouTube channels, GitHub/Hacker News/Bluesky searches and 4chan boards. Their explicitly chosen scope is kept across topic changes; author/outlet mutes still apply.
+
+AI News opens first in the default Deck. Existing readers keep their order and visibility choices for remaining feeds. Older Reddit posts remain available in the Library and its backups.
 
 Use `.env.example` for optional server credentials. Never place secrets in client-prefixed variables or commit your local environment file.
 

@@ -21,6 +21,16 @@ test("new readers get Broad, All AI and Brief with a visible X discovery column"
   assert.ok(deckKnownIds([]).includes("x-discovery"));
   assert.deepEqual(parsePrefs(null), DEFAULT_PREFS);
 });
+test("retired columns are removed while custom feeds, ordering, hides and mutes survive", () => {
+  const keep = { id: "custom:keep", source: "rss", label: "Custom", params: { url: "https://example.com/rss" } };
+  const old = { id: "custom:old", source: "reddit", label: "Old", params: { sub: "OpenAI" } };
+  const prefs = { ...DEFAULT_PREFS, custom: [keep], hidden: ["youtube"], order: [keep.id, "hackernews", "rss"], mutedAuthors: ["hackernews:reader"] };
+  const migrated = parsePrefs(JSON.stringify({ ...prefs, custom: [old, keep], hidden: [...prefs.hidden, "reddit", old.id], order: ["reddit", old.id, ...prefs.order] }));
+  assert.deepEqual(migrated, prefs);
+  assert.deepEqual(parsePrefs(JSON.stringify(migrated)), prefs);
+  assert.ok(!SOURCE_IDS.includes("reddit"));
+  assert.equal(DEFAULT_ORDER.find((id) => !DEFAULT_PREFS.hidden.includes(id)), "rss");
+});
 test("legacy defaults migrate once without losing custom feeds, mutes, display or interests", () => {
   const old = { v: 6, contentMode: "builder", view: "deck", category: "research", followedTopics: ["research"], mutedAuthors: ["reddit:reader"], hidden: ["youtube"],
     custom: [{ id: "custom:123", source: "rss", label: "My feed", params: { url: "https://example.com/rss" } }], textScale: "lg", density: "compact" };
@@ -43,27 +53,27 @@ test("v7 readers keep their chosen mode, view and settings while Bluesky becomes
 });
 test("legacy X view opens the homepage without losing Bluesky opt-in or other choices", () => {
   const previous = { ...DEFAULT_PREFS, v: 8, hidden: DEFAULT_PREFS.hidden.filter((id) => id !== "bluesky"), view: "x",
-    contentMode: "builder", category: "research", order: ["youtube", "rss", "custom:123", "reddit"],
+    contentMode: "builder", category: "research", order: ["youtube", "rss", "custom:123", "hackernews"],
     custom: [{ id: "custom:123", source: "rss", label: "My feed", params: { url: "https://example.com/rss" } }],
     mutedAuthors: ["reddit:reader"], mutedOutlets: ["example.com"], followedTopics: ["research"], textScale: "lg", refreshMs: 0 };
   const migrated = parsePrefs(JSON.stringify(previous));
-  assert.deepEqual(migrated, { ...previous, v: 10, view: "brief", order: ["youtube", "rss", "x-discovery", "custom:123", "reddit"] });
+  assert.deepEqual(migrated, { ...previous, v: 10, view: "brief", order: ["youtube", "rss", "x-discovery", "custom:123", "hackernews"] });
   assert.deepEqual(parsePrefs(JSON.stringify(migrated)), migrated, "migration applies only once");
 });
 test("v8 readers retain their view and relative column order while X is added", () => {
   for (const view of ["brief", "deck", "library"]) {
-    const previous = { ...DEFAULT_PREFS, v: 8, view, order: ["youtube", "reddit"] };
-    assert.deepEqual(parsePrefs(JSON.stringify(previous)), { ...previous, v: 10, order: ["x-discovery", "youtube", "reddit"] });
+    const previous = { ...DEFAULT_PREFS, v: 8, view, order: ["youtube", "hackernews"] };
+    assert.deepEqual(parsePrefs(JSON.stringify(previous)), { ...previous, v: 10, order: ["x-discovery", "youtube", "hackernews"] });
   }
-  const alreadyPlaced = { ...DEFAULT_PREFS, v: 8, order: ["x-discovery", "youtube", "rss", "reddit"] };
+  const alreadyPlaced = { ...DEFAULT_PREFS, v: 8, order: ["x-discovery", "youtube", "rss", "hackernews"] };
   assert.deepEqual(parsePrefs(JSON.stringify(alreadyPlaced)).order, alreadyPlaced.order);
 });
 test("v10 readers keep explicit X, 4chan and order choices after the one-time migration", () => {
-  const old = { ...DEFAULT_PREFS, v: 9, hidden: ["x-discovery"], order: ["reddit", "x-discovery", "youtube", "rss"] };
+  const old = { ...DEFAULT_PREFS, v: 9, hidden: ["x-discovery"], order: ["hackernews", "x-discovery", "youtube", "rss"] };
   const migrated = parsePrefs(JSON.stringify(old));
   assert.deepEqual(migrated.hidden, ["x-discovery", "fourchan"]);
   const chosen = { ...migrated, view: "deck", hidden: [...migrated.hidden.filter((id) => id !== "fourchan")],
-    order: ["reddit", "x-discovery", "youtube", "rss"] };
+    order: ["hackernews", "x-discovery", "youtube", "rss"] };
   assert.deepEqual(parsePrefs(JSON.stringify(chosen)), chosen);
   assert.deepEqual(effectiveOrder(chosen.order, deckKnownIds([])).slice(0, chosen.order.length), chosen.order);
 });

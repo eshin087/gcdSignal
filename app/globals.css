@@ -25,7 +25,6 @@
   --fs-ui-sm: 12px;
   --fs-colhead: 13px;
   /* Per-source brand colors; near-black brands get light values in dark mode. */
-  --src-reddit: #ff4500;
   --src-hackernews: #ff6600;
   --src-rss: #f59e0b;
   --src-bluesky: #0085ff;
@@ -292,17 +291,12 @@ details[open] > .brief-summary .brief-details-toggle::after { content: " \2212";
 footer .action-button { border-color: transparent; font-weight: 550; }
 footer .action-button:first-child { min-width: 44px; }
 
-.reddit-notice {
-  padding: .25rem 1rem; background: var(--paper); border-bottom: 1px solid var(--rule);
-  font-size: var(--fs-ui-sm); line-height: 1.5; color: var(--secondary);
-}
-.reddit-notice strong { font-size: var(--fs-ui); color: var(--ink); }
-.reddit-notice summary, .library-backup summary, .library-filters summary {
+.library-backup summary, .library-filters summary {
   display: flex; align-items: center; gap: .6rem; min-height: 44px; list-style: none;
   color: var(--accent-ink); font-weight: 600; overflow-wrap: anywhere;
 }
-.reddit-notice summary::before, .library-backup summary::before, .library-filters summary::before { content: "+"; }
-:is(.reddit-notice details, .library-backup, .library-filters)[open] > summary::before { content: "−"; }
+.library-backup summary::before, .library-filters summary::before { content: "+"; }
+:is(.library-backup, .library-filters)[open] > summary::before { content: "−"; }
 .library-head { border-bottom: 2px solid var(--ink); padding-bottom: 1rem; }
 .library-backup, .library-filters { font-size: var(--fs-ui); }
 .library-filters { border-bottom: 1px solid var(--rule); padding-block: .15rem; }

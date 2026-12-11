@@ -1,8 +1,8 @@
-import type { CategoryId, SourceId } from "./types";
+import type { CategoryId, LiveSourceId } from "./types";
 
 /**
  * Baseline "is this about AI at all" terms — used to gate sources that aren't
- * AI-native (r/technology, r/cybersecurity, /g/ vendor-name matches) so they
+ * AI-native (/g/ vendor-name matches) so they
  * only contribute AI-relevant posts.
  */
 export const AI_TERMS = [
@@ -15,21 +15,6 @@ export const AI_TERMS = [
 
 export interface CategoryDef {
   label: string;
-  reddit: {
-    subs: string;
-    /** Second multireddit fetched separately, so one side of an intersection
-     *  category can't crowd the other out of the ranked results. */
-    subsB?: string;
-    /** top?t= window; thin intersection categories use "week". Default "day". */
-    window?: "day" | "week";
-    /** Subs (lowercase, no r/) whose posts must additionally match gateTerms. */
-    gateSubs?: string[];
-    gateTerms?: string[];
-    /** Optional second gate — e.g. AI subs gated on security terms while
-     *  security subs are gated on AI terms. */
-    gate2Subs?: string[];
-    gate2Terms?: string[];
-  };
   /** Keyword search a topic column adds to the shared popular pool; All AI uses the pool alone. */
   hackernews: { q: string };
   bluesky: { q: string };
@@ -45,7 +30,6 @@ export interface CategoryDef {
 export const CATEGORIES: Record<CategoryId, CategoryDef> = {
   trending: {
     label: "All AI",
-    reddit: { subs: "artificial+singularity+OpenAI+ClaudeAI+LocalLLaMA+MachineLearning" },
     hackernews: { q: "AI" },
     bluesky: { q: "AI" },
     fourchan: {
@@ -62,7 +46,6 @@ export const CATEGORIES: Record<CategoryId, CategoryDef> = {
   },
   development: {
     label: "Development",
-    reddit: { subs: "LocalLLaMA+LLMDevs+huggingface+ollama+mlops" },
     hackernews: { q: "LLM" },
     bluesky: { q: "LLM" },
     fourchan: {
@@ -84,23 +67,6 @@ export const CATEGORIES: Record<CategoryId, CategoryDef> = {
   },
   security: {
     label: "Security",
-    // Two-sided intersection: security subs must mention AI; AI subs must
-    // mention security. r/ChatGPTJailbreak is on-topic by construction.
-    reddit: {
-      subs: "netsec+cybersecurity+privacy+hacking+ChatGPTJailbreak",
-      subsB: "artificial+OpenAI+LocalLLaMA+ClaudeAI+singularity",
-      window: "week",
-      gateSubs: ["netsec", "cybersecurity", "privacy", "hacking"],
-      gateTerms: AI_TERMS,
-      gate2Subs: ["artificial", "openai", "localllama", "claudeai", "singularity"],
-      gate2Terms: [
-        "security", "jailbreak", "prompt injection", "exploit", "vulnerab",
-        "leak", "breach", "malware", "attack", "safety", "adversarial", "hack",
-        "phishing", "scam", "guardrail", "privacy", "deepfake", "surveillance",
-        "facial recognition", "voice clon", "impersonat", "misinformation",
-        "detection", "spyware",
-      ],
-    },
     hackernews: { q: "AI security" },
     bluesky: { q: "AI security" },
     fourchan: {
@@ -126,14 +92,6 @@ export const CATEGORIES: Record<CategoryId, CategoryDef> = {
   },
   vibecoding: {
     label: "Vibe Coding",
-    reddit: {
-      subs: "vibecoding+ChatGPTCoding+cursor+ClaudeAI+GithubCopilot",
-      gateSubs: ["claudeai"],
-      gateTerms: [
-        "code", "coding", "program", "dev", "build", "app", "script", "debug",
-        "cli", "ide", "agent", "mcp", "terminal", "engineer",
-      ],
-    },
     hackernews: { q: "vibe coding" },
     bluesky: { q: "vibe coding" },
     fourchan: {
@@ -156,7 +114,6 @@ export const CATEGORIES: Record<CategoryId, CategoryDef> = {
   },
   research: {
     label: "Research",
-    reddit: { subs: "MachineLearning+mlscaling+reinforcementlearning" },
     hackernews: { q: "AI research" },
     bluesky: { q: "arxiv" },
     fourchan: {
@@ -179,12 +136,6 @@ export const CATEGORIES: Record<CategoryId, CategoryDef> = {
   },
   industry: {
     label: "Industry",
-    // Note: the real subreddit name is spelled with one 'l'.
-    reddit: {
-      subs: "ArtificialInteligence+OpenAI+singularity+technology",
-      gateSubs: ["technology"],
-      gateTerms: AI_TERMS,
-    },
     hackernews: { q: "AI startup" },
     bluesky: { q: "OpenAI" },
     fourchan: {
@@ -221,25 +172,12 @@ export function isCategoryId(v: string | null): v is CategoryId {
  * Returns the flat string params consumed by the SOURCES registry.
  */
 export function resolveParams(
-  source: SourceId,
+  source: LiveSourceId,
   category: CategoryId,
   sp: URLSearchParams
 ): Record<string, string> {
   const def = CATEGORIES[category];
   switch (source) {
-    case "reddit": {
-      const sub = sp.get("sub");
-      if (sub) return { subs: sub }; // custom feeds: no category gates
-      return {
-        subs: def.reddit.subs,
-        subsB: def.reddit.subsB ?? "",
-        window: def.reddit.window ?? "",
-        gateSubs: (def.reddit.gateSubs ?? []).join(","),
-        gateTerms: (def.reddit.gateTerms ?? []).join(","),
-        gate2Subs: (def.reddit.gate2Subs ?? []).join(","),
-        gate2Terms: (def.reddit.gate2Terms ?? []).join(","),
-      };
-    }
     case "hackernews": {
       // A custom feed keeps its explicit query. Built-in columns share one pool
       // of popular stories filtered by the AI gate and topic rules; topic

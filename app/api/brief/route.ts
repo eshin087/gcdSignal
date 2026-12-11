@@ -7,11 +7,11 @@ import { applyRelevance } from "@/lib/relevance";
 import { loadSource } from "@/lib/sources";
 import { sharedServerLoad } from "@/lib/server-cache";
 import { feedCacheMs, hasStaleSources, healthDetail, sourceHealth, summarizeHealth } from "@/lib/source-health";
-import type { BriefResponse, CategoryId, FeedItem, SourceHealth, SourceId } from "@/lib/types";
+import type { BriefResponse, CategoryId, FeedItem, SourceHealth, LiveSourceId } from "@/lib/types";
 
 export const runtime = "nodejs";
-const PRIMARY: SourceId[] = ["rss", "hackernews"];
-const ALL: SourceId[] = [...PRIMARY, "reddit", "youtube", "papers"];
+const PRIMARY: LiveSourceId[] = ["rss", "hackernews"];
+const ALL: LiveSourceId[] = [...PRIMARY, "youtube", "papers"];
 
 export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;

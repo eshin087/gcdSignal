@@ -63,11 +63,11 @@ test("integer, decimal and entity-conflicting releases never merge", () => {
 
 test("shared article IDs remain stable across platform reposts and tracking", () => {
   const original = item("original", "OpenAI releases GPT-6", { url: "https://www.news.example/story?id=6&utm_source=email#intro" });
-  const repost = item("reddit-copy", original.title, { source: "reddit", url: "https://reddit.com/r/ai/comments/one", externalUrl: "https://news.example/story?id=6" });
+  const repost = item("hackernews-copy", original.title, { source: "hackernews", url: "https://news.ycombinator.com/item?id=2", externalUrl: "https://news.example/story?id=6" });
   assert.equal(stableStoryId(original), stableStoryId(repost));
   assert.notEqual(stableStoryId(original), stableStoryId({ ...original, url: "https://news.example/story?id=5" }));
   assert.equal(reportingPublisher(repost), "news.example");
-  assert.equal(discussionPlatform(repost), "reddit");
+  assert.equal(discussionPlatform(repost), "hackernews");
 });
 
 test("evergreen release notes distinguish versions without breaking ordinary repost identity", () => {
@@ -75,24 +75,24 @@ test("evergreen release notes distinguish versions without breaking ordinary rep
   const next = { ...release, title: "OpenAI releases GPT-6" };
   assert.notEqual(stableStoryId(release), stableStoryId(next));
   assert.equal(sameEvent(release, next), false);
-  const repost = { ...release, id: "reddit", source: "reddit", url: "https://reddit.com/r/ai/post", externalUrl: "https://www.example.com/release-notes?utm_source=reddit", title: "OpenAI releases GPT5" };
+  const repost = { ...release, id: "hackernews", source: "hackernews", url: "https://news.ycombinator.com/item?id=2", externalUrl: "https://www.example.com/release-notes?utm_source=hackernews", title: "OpenAI releases GPT5" };
   assert.equal(stableStoryId(release), stableStoryId(repost));
   assert.equal(stableStoryId({ ...release, url: "https://example.com/article/one" }), stableStoryId({ ...next, url: "https://example.com/article/one" }));
 });
 
 test("reposts count as discussion, not independent reporting", () => {
   const original = item("original", "OpenAI SDK adds tracing support");
-  const repost = item("repost", original.title, { source: "reddit", externalUrl: original.url, score: 1000 });
+  const repost = item("repost", original.title, { source: "hackernews", externalUrl: original.url, score: 1000 });
   const story = buildTop10([original, repost], now)[0];
   assert.deepEqual(story.publishers, ["news.example"]);
-  assert.deepEqual(story.platforms, ["reddit"]);
+  assert.deepEqual(story.platforms, ["hackernews"]);
   assert.equal(story.members.length, 2);
-  assert.ok(story.reasons.includes("Discussion on reddit"));
+  assert.ok(story.reasons.includes("Discussion on hackernews"));
 });
 
 test("default Brief uses24h, 72h is explicit, reposts do not reset the clock", () => {
   const original = item("old", "OpenAI releases useful tracing support", { timestamp: new Date(now - 36 * 3600000).toISOString() });
-  const repost = item("copy", original.title, { source: "reddit", externalUrl: original.url });
+  const repost = item("copy", original.title, { source: "hackernews", externalUrl: original.url });
   assert.equal(buildTop10([original], now).length, 0);
   assert.equal(buildTop10([original], now, 72).length, 1);
   assert.equal(buildTop10([original, repost], now).length, 0);
