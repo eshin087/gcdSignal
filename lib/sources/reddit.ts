@@ -1,4 +1,3 @@
-import Parser from "rss-parser";
 import {
   decodeEntities,
   fetchJson,
@@ -90,8 +89,6 @@ export function redditOutboundLink(value: unknown): string | undefined {
   } catch { return undefined; }
 }
 
-export const REDDIT_FEED_NOTICE = "Votes and comment counts are unavailable; showing Reddit's public feed order.";
-
 export interface RedditGate {
   subs: string[];
   terms: string[];
@@ -113,7 +110,8 @@ export async function fetchReddit(
   // otherwise the high-volume side crowds the other out of the 100-slot ranking
   // before the gates even run.
   const multis = [subs, subsB].filter((m): m is string => Boolean(m));
-  const results = await Promise.allSettled(multis.map((m) => fetchOneMulti(m, t, rv)));
+  const token = await getOauthToken();
+  const results = await Promise.allSettled(multis.map((m) => fetchOneMulti(m, t, token, rv)));
   const fetched = results
     .filter((r): r is PromiseFulfilledResult<FeedItem[]> => r.status === "fulfilled")
     .flatMap((r) => r.value);
@@ -130,56 +128,45 @@ export async function fetchReddit(
     seen.add(it.id);
     return true;
   });
-  return attachHealth(diversify(applyGates(deduped, gates)), results.map((result, i) => {
-    const detail = healthDetail(`Reddit ${multis[i]}`, result.status === "fulfilled" ? "ok" : "error");
-    // The public feed still lists the day's top posts, so coverage is available,
-    // but say plainly that nothing here carries a vote or comment count.
-    const countless = result.status === "fulfilled" && result.value.every((item) => typeof item.score !== "number");
-    return countless ? { ...detail, message: REDDIT_FEED_NOTICE } : detail;
-  }));
+  return attachHealth(diversify(applyGates(deduped, gates)), results.map((result, i) =>
+    healthDetail(`Reddit ${multis[i]}`, result.status === "fulfilled" ? "ok" : "error")
+  ));
 }
 
-/** OAuth (if creds) → HTML scrape (real scores, no key) → Atom fallback
- *  (hot-ranked but scoreless). Anonymous JSON is confirmed 403 — not attempted. */
-async function fetchOneMulti(configured: string, t: string, rv?: number): Promise<FeedItem[]> {
+/** Reddit retired RSS in November 2026. A previously cached feed could parse
+ * successfully even when every post was too old to appear in the reader. */
+async function fetchOneMulti(configured: string, t: "day" | "week", token: string | null, rv?: number): Promise<FeedItem[]> {
   const subs = canonicalMulti(configured);
-  const token = await getOauthToken();
-  const attempts: Array<() => Promise<FeedItem[]>> = [];
+  if (!subs) throw new Error("Missing Reddit community");
+  const now = Date.now();
+  const floor = now - (t === "week" ? 7 : 3) * 86_400_000;
+  const recent = (items: FeedItem[]) => items.filter(({ timestamp }) => {
+    const at = Date.parse(timestamp);
+    return at > floor && at <= now + 300_000;
+  });
   if (token) {
-    attempts.push(async () =>
-      mapListing(
-        await fetchJson<RedditListing>(
-          `https://oauth.reddit.com/r/${subs}/top?t=${t}&limit=100&raw_json=1`,
-          { headers: { Authorization: `Bearer ${token}` }, revalidate: rv }
-        )
-      )
-    );
-  }
-  if (Date.now() > htmlBlockedUntil) {
-    attempts.push(async () => {
-      try {
-        return await fetchViaHtml(subs, t, rv);
-      } catch (e) {
-        // A 429 is IP-level rate limiting that persists — back off harder than
-        // for a parse failure or transient error.
-        const is429 = e instanceof Error && /\b429\b/.test(e.message);
-        htmlBlockedUntil = Date.now() + (is429 ? 60 : 30) * 60_000;
-        throw e;
-      }
-    });
-  }
-  attempts.push(() => fetchViaRss(subs, t, rv));
-
-  let lastError: unknown;
-  for (const attempt of attempts) {
     try {
-      const items = await attempt();
-      if (items.length) return items;
-    } catch (e) {
-      lastError = e;
-    }
+      const listing = await fetchJson<RedditListing>(
+        `https://oauth.reddit.com/r/${subs}/top?t=${t}&limit=100&raw_json=1`,
+        { headers: { Authorization: `Bearer ${token}` }, revalidate: rv }
+      );
+      const posts = recent(mapListing(listing));
+      if (posts.length) return posts;
+    } catch { /* The public listing can still be available. */ }
   }
-  throw lastError instanceof Error ? lastError : new Error("Reddit fetch failed");
+  if (now < htmlBlockedUntil) throw new Error("Reddit listing cooling down");
+  try {
+    const posts = recent(await fetchViaHtml(subs, t, rv));
+    if (!posts.length) throw new Error("Reddit listing has no recent posts");
+    return posts;
+  } catch (e) {
+    // A site-wide block merits a cooldown. One bad or quiet community must
+    // not disable every other category on this server for half an hour.
+    if (e instanceof Error && /\b(403|429)\b|bot challenge/i.test(e.message)) {
+      htmlBlockedUntil = Date.now() + (/\b429\b/.test(e.message) ? 60 : 30) * 60_000;
+    }
+    throw e;
+  }
 }
 
 /**
@@ -234,7 +221,7 @@ function diversify(items: FeedItem[], cap = 12, size = 100): FeedItem[] {
 function mapListing(listing: RedditListing): FeedItem[] {
   return listing.data.children
     .map((c) => c.data)
-    .filter((d) => !d.stickied)
+    .filter((d) => !d.stickied && Number.isFinite(d.created_utc) && d.permalink?.startsWith("/r/"))
     .map((d) => {
       const selftext = (d.selftext ?? "").replace(/\s+/g, " ").trim();
       return {
@@ -289,6 +276,7 @@ async function fetchViaHtml(subs: string, t: string, revalidate?: number): Promi
   });
 
   const items: FeedItem[] = [];
+  const count = (value: string) => /^-?\d+$/.test(value) ? Number(value) : undefined;
   for (const { cls, attrs, start, end } of found) {
     const fullname = attrs["data-fullname"];
     if (!fullname?.startsWith("t3_")) continue;
@@ -298,11 +286,12 @@ async function fetchViaHtml(subs: string, t: string, revalidate?: number): Promi
     const block = html.slice(start, end);
     const titleMatch = /<a[^>]*\bclass="[^"]*\btitle\b[^"]*"[^>]*>([\s\S]*?)<\/a>/.exec(block);
     const title = titleMatch ? stripHtml(titleMatch[1]) : "";
-    if (!title || !attrs["data-permalink"]) continue;
+    const published = new Date(Number(attrs["data-timestamp"]));
+    if (!title || !attrs["data-permalink"]?.startsWith("/r/") || !Number.isFinite(published.getTime())) continue;
 
     // Thumbnail img inside the thing block; src is protocol-relative.
     const thumbMatch = /<a[^>]*\bclass="[^"]*\bthumbnail\b[^"]*"[^>]*>\s*<img[^>]*\bsrc="([^"]+)"/.exec(block);
-    const rawThumb = thumbMatch?.[1];
+    const rawThumb = thumbMatch && decodeEntities(thumbMatch[1]);
     const thumbnail = rawThumb?.startsWith("//")
       ? `https:${rawThumb}`
       : rawThumb?.startsWith("https://")
@@ -316,60 +305,12 @@ async function fetchViaHtml(subs: string, t: string, revalidate?: number): Promi
       url: `https://www.reddit.com${attrs["data-permalink"]}`,
       externalUrl: redditOutboundLink(attrs["data-url"]),
       thumbnail,
-      score: Number(attrs["data-score"]) || 0,
-      comments: Number(attrs["data-comments-count"]) || 0,
+      score: count(attrs["data-score"]),
+      comments: count(attrs["data-comments-count"]),
       author: attrs["data-author"] || undefined,
-      timestamp: new Date(Number(attrs["data-timestamp"]) || 0).toISOString(),
+      timestamp: published.toISOString(),
       sourceMeta: attrs["data-subreddit-prefixed"] || undefined,
     });
   }
-  // Zero parses = markup changed or an unrecognized wall — treat as failure so
-  // the chain falls through to RSS.
-  if (!items.length) throw new Error("Reddit HTML yielded no posts");
   return items;
-}
-
-async function fetchViaRss(subs: string, t: string, revalidate?: number): Promise<FeedItem[]> {
-  const xml = await fetchText(`https://www.reddit.com/r/${subs}/top.rss?t=${t}&limit=100`, {
-    headers: { ...ANON_HEADERS, Accept: "application/rss+xml, application/atom+xml, */*" },
-    revalidate: revalidate ?? 600,
-  });
-  const parsed = await new Parser().parseString(xml);
-  return mapRedditAtom(parsed.items ?? []);
-}
-
-interface AtomEntry { id?: string; title?: string; link?: string; content?: string; isoDate?: string; author?: string }
-
-/**
- * The public feed carries no votes or comment counts, but it is ordered by the
- * day's top score and each entry's body links the article behind a link post.
- * Keep both: the link lets a post join its story across sources, and the list
- * position stands in for popularity without inventing a number.
- */
-export function mapRedditAtom(entries: AtomEntry[]): FeedItem[] {
-  const usable = entries
-    .filter((item) => item.title && item.link?.startsWith("http"))
-    .filter((item) => !/^(mentorship monday|weekly.*thread)/i.test(item.title ?? ""));
-  return usable.map((item, index) => {
-    const content = item.content ?? "";
-    const sub = /\/r\/([^/]+)\//.exec(item.link ?? "")?.[1];
-    const body = stripHtml(content)
-      .replace(/submitted by\s.*$/i, "")
-      .replace(/\[link\]|\[comments\]/gi, "")
-      .trim();
-    const thumbnail = /<img[^>]*\bsrc="(https:\/\/[^"]+)"/i.exec(content)?.[1];
-    return {
-      id: `reddit:${item.id ?? item.link}`,
-      source: "reddit" as const,
-      title: (item.title ?? "").trim(),
-      url: item.link as string,
-      externalUrl: redditOutboundLink(/<a\s[^>]*\bhref="([^"]+)"[^>]*>\s*\[link\]\s*<\/a>/i.exec(content)?.[1]),
-      thumbnail: thumbnail && thumbnail.length <= 2048 ? decodeEntities(thumbnail) : undefined,
-      author: item.author?.replace(/^\/u\//, ""),
-      timestamp: item.isoDate ?? new Date().toISOString(),
-      excerpt: body ? truncate(body, 280) : undefined,
-      sourceMeta: sub ? `r/${sub}` : undefined,
-      ...(usable.length > 1 ? { sourceRank: 1 - index / (usable.length - 1) } : {}),
-    };
-  });
 }

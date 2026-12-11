@@ -52,3 +52,35 @@ test("cache keys normalize custom params and separate categories", () => {
   assert.equal(feedUrl("reddit", "trending", { b: "2", a: "1" }), feedUrl("reddit", "trending", { a: "1", b: "2" }));
   assert.notEqual(feedUrl("rss", "security"), feedUrl("rss", "research"));
 });
+
+test("Reddit fallback keeps the newest useful snapshot per feed and expires from original retrieval", async (t) => {
+  const start = Date.now();
+  let now = start;
+  t.mock.method(Date, "now", () => now);
+  const payload = (id, ageHours, stale = false) => ({
+    source: "reddit", items: id ? [{ id }] : [],
+    stale, fetchedAt: new Date(start - ageHours * 3600_000).toISOString(),
+  });
+  const url = feedUrl("reddit", "trending");
+  let next = payload("latest", 0);
+  t.mock.method(globalThis, "fetch", async () => ({ ok: true, json: async () => next }));
+  await loadFeed(url);
+  next = payload("old", 4, true);
+  assert.deepEqual(await loadFeed(url, true), payload("latest", 0, true));
+  assert.equal(cachedFeed(url).stale, true, "switching views cannot relabel fallback posts as live");
+  next = payload(null, 0);
+  assert.deepEqual((await loadFeed(url, true)).items, [], "quiet feeds are distinct from failures");
+  next = { error: "Unavailable", items: [] };
+  assert.deepEqual(await loadFeed(url, true), payload("latest", 0, true));
+  assert.equal(cachedFeed(url).stale, true);
+  next = payload("recovered", 0);
+  assert.deepEqual(await loadFeed(url), next, "a recovered feed replaces a failed refresh");
+  next = { error: "Unavailable", items: [] };
+  await assert.rejects(loadFeed(feedUrl("reddit", "research")), /Unavailable/);
+  const custom = feedUrl("reddit", "trending", { sub: "local" });
+  next = payload("custom", 23, true);
+  await loadFeed(custom);
+  now += 3600_001;
+  assert.equal(cachedFeed(custom), null);
+  await assert.rejects(loadFeed(custom), /expired/);
+});

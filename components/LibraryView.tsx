@@ -9,7 +9,7 @@ import {
   toggleLibrarySaved, updateLibraryItem, useArchiveItems, useLibrary,
   type LibraryFilters, type LibraryRecord,
 } from "@/lib/use-library";
-import type { FeedItem, SourceId } from "@/lib/types";
+import type { CategoryId, FeedItem, SourceId } from "@/lib/types";
 
 const EMPTY_ITEMS: FeedItem[] = [];
 const CONTROL = "min-h-11 rounded-lg border border-zinc-300 bg-transparent px-3 text-sm text-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 dark:border-zinc-700 dark:text-zinc-200";
@@ -44,6 +44,10 @@ export default function LibraryView({ query, onQueryChange, items = EMPTY_ITEMS 
   const [importing, setImporting] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const deferredQuery = useDeferredValue(query);
+  const filterSummary = [
+    filters.source && SOURCE_LABELS[filters.source as SourceId],
+    filters.topic && CATEGORIES[filters.topic as CategoryId]?.label, filters.kind, filters.after,
+  ].filter(Boolean).join(" / ");
   const activeFilters = useMemo(() => ({ ...filters, query: deferredQuery }), [filters, deferredQuery]);
   const matching = useMemo(() => searchLibrary(library.records, activeFilters), [library.records, activeFilters]);
   const collections = useMemo(() => [...new Set(library.records.map((record) => record.collection).filter(Boolean))].sort(), [library.records]);
@@ -66,26 +70,31 @@ export default function LibraryView({ query, onQueryChange, items = EMPTY_ITEMS 
   };
 
   return (
-    <section aria-label="Research library" className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6 sm:py-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div><h1 className="text-2xl font-semibold tracking-tight">Your research library</h1><p className="mt-2 max-w-xl text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">Search your collection—not the whole web. Recent stories stay for 30 days (up to 5,000); saved stories and personal notes stay until you remove them. No account or cross-device sync.</p></div>
-        <div className="flex gap-2"><button className={CONTROL} onClick={download} disabled={!library.ready}>Export backup</button><button className={CONTROL} onClick={() => inputRef.current?.click()} disabled={!library.ready || importing}>{importing ? "Importing…" : "Import backup"}</button><input ref={inputRef} type="file" accept="application/json,.json" className="sr-only" aria-label="Choose Signal backup" onChange={(event) => { const file = event.target.files?.[0]; if (file) void importFile(file); }} /></div>
+    <section aria-label="Research library" className="mx-auto w-full max-w-4xl px-4 py-4 sm:px-6 sm:py-8">
+      <div className="library-head flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div><h1 className="text-2xl font-semibold tracking-tight">Your research library</h1><p className="mt-2 max-w-xl text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">Saved stories and notes stay in this browser. Recent stories are kept for 30 days, up to 5,000.</p></div>
+        <details className="library-backup"><summary>Backups</summary>
+          <div className="flex flex-wrap gap-2 pb-2"><button className={CONTROL} onClick={download} disabled={!library.ready}>Export backup</button><button className={CONTROL} onClick={() => inputRef.current?.click()} disabled={!library.ready || importing}>{importing ? "Importing…" : "Import backup"}</button><input ref={inputRef} type="file" accept="application/json,.json" className="sr-only" aria-label="Choose Signal backup" onChange={(event) => { const file = event.target.files?.[0]; if (file) void importFile(file); }} /></div>
+        </details>
       </div>
       {library.storageWarning && <p role="alert" className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm leading-relaxed text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">{library.storageWarning}</p>}
       {message && <p role="status" className="mt-4 text-sm text-zinc-600 dark:text-zinc-300">{message}</p>}
-      <label className="mt-6 grid gap-2 text-sm font-medium">Search your collection<input type="search" className={`${CONTROL} w-full`} value={query} placeholder="Company, topic, author, title, or your notes…" onChange={(event) => { onQueryChange(event.target.value); setLimit(40); }} /></label>
+      <label className="mt-4 grid gap-2 text-sm font-medium">Search your collection<input type="search" className={`${CONTROL} w-full`} value={query} placeholder="Company, topic, author, title, or your notes…" onChange={(event) => { onQueryChange(event.target.value); setLimit(40); }} /></label>
+      <div className="mt-2 flex flex-wrap items-center gap-x-4">
+        {([['saved', 'Saved'], ['unread', 'Unread'], ['followed', 'Following'], ['includeDismissed', 'Include dismissed']] as const).map(([key, label]) => <label key={key} className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={!!filters[key]} onChange={(event) => updateFilter({ [key]: event.target.checked })} />{label}</label>)}
+        {collections.length > 0 && <select aria-label="Collection" className={CONTROL} value={filters.collection ?? ""} onChange={(event) => updateFilter({ collection: event.target.value })}><option value="">All collections</option>{collections.map((collection) => <option key={collection}>{collection}</option>)}</select>}
+        <button className={ACTION} onClick={() => { setFilters({}); onQueryChange(""); setLimit(40); }}>Clear filters</button>
+      </div>
+      <details className="library-filters">
+        <summary>More filters{filterSummary && " · " + filterSummary}</summary>
       <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
         <label className="grid gap-1 text-xs text-zinc-600 dark:text-zinc-400">Source<select className={CONTROL} value={filters.source ?? ""} onChange={(event) => updateFilter({ source: event.target.value })}><option value="">All sources</option>{Object.entries(SOURCE_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
         <label className="grid gap-1 text-xs text-zinc-600 dark:text-zinc-400">Topic<select className={CONTROL} value={filters.topic ?? ""} onChange={(event) => updateFilter({ topic: event.target.value })}><option value="">All topics</option>{Object.entries(CATEGORIES).filter(([id]) => id !== "trending").map(([id, category]) => <option key={id} value={id}>{category.label}</option>)}</select></label>
         <label className="grid gap-1 text-xs text-zinc-600 dark:text-zinc-400">Content type<select className={CONTROL} value={filters.kind ?? ""} onChange={(event) => updateFilter({ kind: event.target.value })}><option value="">All types</option>{["News", "Release", "Tool", "Tutorial", "Research", "Security", "Discussion", "Commentary"].map((kind) => <option key={kind}>{kind}</option>)}</select></label>
         <label className="grid gap-1 text-xs text-zinc-600 dark:text-zinc-400">Published since<input type="date" className={`${CONTROL} min-w-0`} value={filters.after ?? ""} onChange={(event) => updateFilter({ after: event.target.value })} /></label>
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-x-4">
-        {([['saved', 'Saved'], ['unread', 'Unread'], ['followed', 'Following'], ['includeDismissed', 'Include dismissed']] as const).map(([key, label]) => <label key={key} className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={!!filters[key]} onChange={(event) => updateFilter({ [key]: event.target.checked })} />{label}</label>)}
-        {collections.length > 0 && <select aria-label="Collection" className={CONTROL} value={filters.collection ?? ""} onChange={(event) => updateFilter({ collection: event.target.value })}><option value="">All collections</option>{collections.map((collection) => <option key={collection}>{collection}</option>)}</select>}
-        <button className={ACTION} onClick={() => { setFilters({}); onQueryChange(""); setLimit(40); }}>Clear filters</button>
-      </div>
-      <details className="mt-2 rounded-xl border border-zinc-200 px-4 dark:border-zinc-800">
+      </details>
+      <details className="library-filters">
         <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">Saved searches & followed companies/topics</summary>
         <form className="mb-3 flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); saveLibrarySearch(searchName || query || "My search", { ...filters, query }); setSearchName(""); }}><input className={`${CONTROL} min-w-0 flex-1`} aria-label="Name this search" value={searchName} maxLength={100} onChange={(event) => setSearchName(event.target.value)} placeholder="Name this search" /><button className={CONTROL} type="submit">Save current search</button></form>
         <ul className="mb-3">{library.savedSearches.map((search) => <li key={search.id} className="flex items-center justify-between gap-2"><button className={`${ACTION} text-left`} onClick={() => { setFilters(search.filters); onQueryChange(search.filters.query ?? ""); setLimit(40); }}>{search.name}</button><button className={ACTION} aria-label={`Remove saved search ${search.name}`} onClick={() => removeLibrarySearch(search.id)}>Remove</button></li>)}</ul>
@@ -93,7 +102,7 @@ export default function LibraryView({ query, onQueryChange, items = EMPTY_ITEMS 
         <p className="mb-2 text-xs text-zinc-600 dark:text-zinc-400">Follows add a separate interest section to Brief; they never narrow your essential news.</p>
         <div className="mb-3 flex flex-wrap gap-2">{library.followedTerms.map((term) => <button key={term} className={CONTROL} onClick={() => setFollowedTerms(library.followedTerms.filter((entry) => entry !== term))} aria-label={`Unfollow ${term}`}>{term} ×</button>)}</div>
       </details>
-      <p className="mt-6 text-sm text-zinc-600 dark:text-zinc-400" role="status">{library.ready ? `${matching.length} matching ${matching.length === 1 ? "story" : "stories"} · ${library.records.length} in this browser` : "Opening your local library…"}</p>
+      <p className="mt-4 text-sm text-zinc-600 dark:text-zinc-400" role="status">{library.ready ? `${matching.length} matching ${matching.length === 1 ? "story" : "stories"} · ${library.records.length} in this browser` : "Opening your local library…"}</p>
       <div className="mt-3 divide-y divide-zinc-200 dark:divide-zinc-800">
         {matching.slice(0, limit).map((record) => <article key={record.storyId} className="py-5">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-600 dark:text-zinc-400"><span>{record.item.sourceMeta || SOURCE_LABELS[record.item.source as SourceId]}</span><span>·</span><time dateTime={record.item.timestamp}>{new Date(record.item.timestamp).toLocaleDateString()}</time>{record.item.author && <span>· {record.item.author}</span>}{record.item.curation?.kind && <span>· {record.item.curation.kind}</span>}{record.readAt && <span>· Read</span>}{record.dismissedAt && <span>· Dismissed</span>}</div>

@@ -44,9 +44,9 @@ export default function SettingsDrawer({ open, onClose, prefs, setPrefs, onAddFe
           <fieldset><legend className="mb-2 text-sm font-medium">Text size</legend><div className="settings-segments">
             {([{ id: "sm", label: "Small" }, { id: "md", label: "Medium" }, { id: "lg", label: "Large" }, { id: "xl", label: "Largest" }] as const).map((size) => <button key={size.id} aria-pressed={prefs.textScale === size.id} onClick={() => setPrefs((p) => ({ ...p, textScale: size.id }))}>{size.label}</button>)}
           </div></fieldset>
-          <fieldset><legend className="mb-2 text-sm font-medium">Deck density</legend><div className="settings-segments">
+          <fieldset><legend className="mb-2 text-sm font-medium">Reading density</legend><div className="settings-segments">
             {(["comfortable", "compact"] as const).map((density) => <button key={density} aria-pressed={prefs.density === density} onClick={() => setPrefs((p) => ({ ...p, density }))}>{density === "comfortable" ? "Comfortable" : "Compact"}</button>)}
-          </div><p className="settings-hint mt-2">Compact hides excerpts in the Deck.</p></fieldset>
+          </div><p className="settings-hint mt-2">Compact hides Brief artwork and Deck excerpts.</p></fieldset>
         </section>
 
         <section className="settings-section" aria-labelledby="feeds-title">

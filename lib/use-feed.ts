@@ -42,13 +42,23 @@ export function useFeed(source: SourceId, params: Record<string, string> | undef
       if (!alive) return;
       void archiveItems(data.items);
       const next = partition(url, data);
-      if (old && !fresh && hold.current?.()) setPending(next);
-      else setResult(next);
+      if (old && !fresh && hold.current?.() && (source !== "reddit" || cached)) {
+        setPending(next);
+        // A refresh with identical rows has no "new" button to apply it.
+        // Update its date and status without moving the reader's position.
+        if (old.data.items.length === data.items.length && data.items.every((item, i) => seenKey(item) === seenKey(old.data.items[i]))) {
+          setResult({ ...old, data });
+        } else if (data.stale || data.health?.degraded) {
+          setResult({ ...old, data: { ...old.data, stale: true, health: data.health } });
+        }
+      } else setResult(next);
     }).catch((error) => {
-      if (alive) setFailure({ url, message: error instanceof Error ? error.message : "Fetch failed" });
+      if (!alive) return;
+      if (source === "reddit" && !cachedFeed(url)) setResult(null);
+      setFailure({ url, message: error instanceof Error ? error.message : "Fetch failed" });
     });
     return () => { alive = false; };
-  }, [url, refreshKey, attempt]);
+  }, [url, source, refreshKey, attempt]);
 
   const current = result?.url === url ? result : null;
   const parked = pending?.url === url ? pending : null;
@@ -62,6 +72,7 @@ export function useFeed(source: SourceId, params: Record<string, string> | undef
     status: (current ? "ok" : error ? "error" : "loading") as FeedStatus,
     error, stale: Boolean(current?.data.stale || current?.data.health?.degraded || (current && error)), fetchedAt: current?.data.fetchedAt ?? null,
     health: current?.data.health,
+    partial: Boolean(current?.data.health?.degraded && current.data.health.succeeded && !current.data.stale && !error),
     pendingCount, apply, refetch, requestKey: url,
   };
 }

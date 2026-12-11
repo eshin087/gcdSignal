@@ -212,6 +212,10 @@ try {
   assert.ok(requests.some((request) => new URL(request).pathname === "/api/feeds/x-discovery"), "the default homepage automatically requests X discoveries");
   assert.equal(await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Brief", exact: true }).getAttribute("aria-current"), "page");
   assert.equal(await page.locator("main article").count(), 10, "all ten non-builder news stories remain visible by default");
+  const lead = page.locator('main article[data-lead="true"] img');
+  await lead.evaluate((image) => image.decode());
+  assert.ok((await lead.getAttribute("src")).startsWith("/illustrations/"));
+  assert.equal(await lead.getAttribute("alt"), "", "illustrations do not masquerade as reporting");
   await page.getByText("Partial coverage", { exact: true }).waitFor();
   await page.locator(".coverage-panel summary").click();
   await page.getByText("QA upstream unavailable", { exact: true }).waitFor();
@@ -305,6 +309,8 @@ try {
     assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Settings", "closing Settings returns focus to its gear");
   }
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))));
+  assert.equal(await page.locator(".home-columns").evaluate((rail) => rail.scrollLeft), 0, "desktop to phone resize keeps the Brief in view");
   await page.waitForFunction(() => {
     const container = document.querySelector(".home-columns");
     const briefVisible = container.scrollLeft < container.clientWidth / 2;
@@ -316,7 +322,7 @@ try {
   assert.equal(await page.getByRole("button", { name: "Jump to X column", exact: true }).getAttribute("aria-pressed"), "false", "jumping after resize highlights the visible Brief column");
   await page.screenshot({ path: join(tmpdir(), "gcdsignal-mobile-qa.png") });
   const firstHeadlineY = (await page.locator("main article h2").first().boundingBox()).y;
-  assert.ok(firstHeadlineY < 500, `first mobile headline is above the 500px mark (actual ${firstHeadlineY})`);
+  assert.ok(firstHeadlineY < 300, `first mobile headline is above the 300px mark (actual ${firstHeadlineY})`);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.screenshot({ path: join(tmpdir(), "gcdsignal-desktop-qa.png") });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -365,6 +371,10 @@ try {
   await page.getByRole("dialog").waitFor({ state: "detached" });
   assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Settings");
   const reopened = await settings(page, true);
+  await reopened.getByRole("button", { name: "Compact", exact: true }).click();
+  await lead.waitFor({ state: "detached" });
+  await reopened.getByRole("button", { name: "Comfortable", exact: true }).click();
+  await lead.waitFor();
   assert.equal(await reopened.getByRole("combobox", { name: "Auto-refresh", exact: true }).inputValue(), "0");
   assert.equal(await reopened.getByRole("combobox", { name: "Deck sorting", exact: true }).inputValue(), "new");
   await settings(page, false);
@@ -383,9 +393,20 @@ try {
   await page.getByRole("searchbox", { name: "Search your collection", exact: true }).first().fill("budget-0-0");
   const library = page.getByRole("region", { name: "Research library", exact: true });
   await library.getByRole("heading", { name: "Your research library", exact: true }).waitFor();
+  await library.getByText("Backups", { exact: true }).click();
+  await library.getByRole("button", { name: "Export backup" }).waitFor();
+  await library.getByText("Backups", { exact: true }).click();
+  await library.getByText("More filters", { exact: true }).click();
+  await library.getByRole("combobox", { name: "Source", exact: true }).selectOption("rss");
+  await library.getByText("More filters · AI News", { exact: true }).click();
   await library.getByLabel("Saved", { exact: true }).check();
   const savedArticle = library.locator("article").first();
   await savedArticle.getByRole("button", { name: "Unsave", exact: true }).waitFor();
+  const libraryType = await savedArticle.locator("h2").evaluate((heading) => {
+    const style = getComputedStyle(heading);
+    return [style.fontFamily === getComputedStyle(document.body).fontFamily, style.fontWeight, style.fontSize];
+  });
+  assert.deepEqual(libraryType, [true, "600", "18px"], "Library retains the original sans-serif headline at Medium");
   await savedArticle.locator("summary").click();
   await savedArticle.getByLabel("Collection", { exact: true }).fill("Work AI");
   await savedArticle.getByLabel("Personal note", { exact: true }).fill("Review this budget for the planning meeting");
@@ -568,7 +589,10 @@ try {
     assert.equal(await migratedSettings.getByRole("checkbox", { name: "Show Bluesky", exact: true }).isChecked(), false, `v${version} disables Bluesky`);
     assert.equal(await migration.page.locator("html").getAttribute("data-text"), "lg", "migration preserves display preference");
     await settings(migration.page, false);
-    if (version === 6) await migration.page.locator("main article").nth(9).waitFor();
+    if (version === 6) {
+      await migration.page.locator("main article").nth(9).waitFor();
+      assert.equal(await migration.page.locator("main .story-art").count(), 0, "compact Brief skips artwork");
+    }
     else await migration.page.getByText("Builder filter is on.", { exact: false }).waitFor();
     await migration.context.close();
   }
@@ -592,6 +616,48 @@ try {
   assert.notEqual(await held.page.locator("main article").first().getAttribute("data-item-key"), before, "new coverage applies only when requested");
   assert.equal(await scroll.evaluate((element) => element.scrollTop), 0);
   await held.context.close();
+
+  const reddit = await setup({ v: 10, view: "deck", hidden, refreshMs: 0 });
+  await reddit.page.goto(appUrl + "/deck?cat=trending");
+  const column = reddit.page.locator('[data-feed-id="reddit"]');
+  await column.locator("article").first().waitFor();
+  const deckTabs = reddit.page.getByRole("group", { name: "Deck sources" });
+  await deckTabs.getByRole("button", { name: "AI News" }).click();
+  await deckTabs.getByRole("button", { name: "AI News", pressed: true }).waitFor();
+  await deckTabs.getByRole("button", { name: "Reddit" }).click();
+  await deckTabs.getByRole("button", { name: "Reddit", pressed: true }).waitFor();
+  const storedAt = await reddit.page.evaluate(() => JSON.parse(localStorage.getItem("gcdsignal:feed-cache:v2") || "[]")
+    .find(([url]) => url.includes("/feeds/reddit?"))?.[1].data.fetchedAt);
+  const blocked = (route) => route.fulfill({ json: { source: "reddit", items: [], error: "Unavailable", fetchedAt: now() } });
+  await reddit.page.route("**/api/feeds/reddit?*", blocked);
+  await column.getByRole("button", { name: "Refresh Reddit" }).click();
+  const notice = column.getByRole("complementary", { name: "Reddit coverage" });
+  await notice.getByText("Reddit · cached posts", { exact: true }).waitFor();
+  assert.ok(await column.locator("article").count(), "cached posts stay readable during an outage");
+  const date = await notice.locator("time").getAttribute("datetime");
+  assert.ok(Number.isFinite(Date.parse(date)) && (!storedAt || date === storedAt));
+  await notice.locator("summary").click();
+  assert.equal(await notice.getByRole("link").count(), 6);
+  await reddit.page.getByRole("navigation", { name: "AI category" }).getByRole("link", { name: "Security" }).click();
+  await notice.getByText("Reddit is unavailable", { exact: true }).waitFor();
+  assert.equal(await column.locator("article").count(), 0, "a failed category never borrows another category's cache");
+  assert.equal(await notice.getByRole("link").count(), 10, "both community groups are linked");
+  assert.equal(await notice.getByRole("link", { name: /r\/netsec/ }).getAttribute("href"), "https://www.reddit.com/r/netsec/");
+  await reddit.page.unroute("**/api/feeds/reddit?*", blocked);
+  await notice.getByRole("button", { name: "Retry" }).click();
+  await column.locator("article").first().waitFor();
+  await notice.waitFor({ state: "detached" });
+  await reddit.context.close();
+
+  const custom = await setup({ v: 10, view: "deck", hidden, refreshMs: 0, order: ["custom:r1"],
+    custom: [{ id: "custom:r1", source: "reddit", label: "Two communities", params: { sub: "AI+OpenAI" } }] });
+  await custom.page.route("**/api/feeds/reddit?*", blocked);
+  await custom.page.goto(appUrl + "/deck");
+  const customNotice = custom.page.locator('[data-feed-id="custom:r1"] [aria-label="Reddit coverage"]');
+  await customNotice.waitFor();
+  assert.deepEqual(await customNotice.getByRole("link").evaluateAll((links) => links.map((a) => a.href)),
+    ["https://www.reddit.com/r/AI/", "https://www.reddit.com/r/OpenAI/"]);
+  await custom.context.close();
 
   // Views and categories are URL-addressable: bare visits honor stored prefs, links update the URL, back/forward replay exactly what each entry showed.
   const base = appUrl.replace(/\/$/, "");

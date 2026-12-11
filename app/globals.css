@@ -4,7 +4,6 @@
 
 @theme inline {
   --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
 }
 
 :root {
@@ -105,38 +104,171 @@
   --fs-chip: 13px;
 }
 
-/* A quiet reading surface in both themes. Source branding stays on the
-   thin strip at the top of each Deck column. */
-body { background-color: #f8f9fa; }
-.dark body { background-color: #111214; }
+/* Warm paper, dark type and the same teal accent across the three views. */
+:root {
+  --paper: #faf9f6;
+  --ink: #182420;
+  --rule: #d6dad5;
+  --secondary: #515d59;
+  --display: Georgia, "Times New Roman", serif;
+}
+.dark {
+  --paper: #111614;
+  --ink: #f4f3ed;
+  --rule: #353f3b;
+  --secondary: #acb9b3;
+}
+body, .reader-header { background: var(--paper); color: var(--ink); }
+button:enabled, summary { cursor: pointer; }
+.reader-header { border-color: var(--rule); }
+.wordmark { font-size: 28px; font-weight: 740; letter-spacing: -.065em; margin-right: 1.5rem; }
+.wordmark-accent, .signal-mark { color: var(--accent); }
+.signal-mark { width: 31px; margin-right: .45rem; }
+.reader-nav, .reader-icon { min-height: 44px; min-width: 44px; border-radius: 8px; padding: 8px 12px; font-size: 14px; }
+.reader-nav { display: inline-flex; align-items: center; justify-content: center; font-weight: 550; }
+.reader-nav[aria-current="page"] { color: var(--accent-ink); background: var(--accent-soft); font-weight: 650; }
+.reader-nav:hover, .reader-icon:hover { background-color: color-mix(in srgb, var(--accent) 9%, transparent); }
+.topic-bar { border-top: 1px solid var(--rule); }
+.topic-bar nav { scrollbar-width: none; }
+.reader-chip {
+  display: inline-flex; align-items: center; min-height: 40px;
+  font-weight: 500; color: var(--secondary);
+}
+.reader-chip[aria-current="page"] { box-shadow: inset 0 -3px var(--accent); color: var(--accent); font-weight: 700; }
+.reader-chip:hover { color: var(--accent); }
+.reader-chip:focus-visible, .home-switch button:focus-visible { outline-offset: -2px; }
+.home-switch { background: color-mix(in srgb, var(--accent) 5%, var(--paper)); }
+.home-switch button {
+  flex: 1; display: flex; justify-content: center; align-items: center; gap: .55rem;
+  font-size: var(--fs-ui); font-weight: 600; color: var(--secondary);
+}
+.home-switch button[aria-pressed="true"] { color: var(--accent-ink); box-shadow: inset 0 -2px var(--accent); }
+@media (max-width: 639px) {
+  .wordmark { font-size: 20px; margin-right: 0; }
+  .signal-mark { width: 23px; margin-right: .2rem; }
+  .reader-header .reader-nav { padding-inline: 7px; font-size: 13px; }
+  .reader-header .reader-icon { padding-inline: 0; }
+  .reader-chip { font-size: var(--fs-ui-sm); min-height: 36px; }
+}
+@media (max-width: 369px) {
+  .masthead { column-gap: 0; }
+  .signal-mark { width: 28px; margin-inline: auto; }
+  .wordmark-accent { display: none; }
+}
 
-/* Share the existing html[data-text] scale without changing Deck typography. */
+/* Size the edition against its own column in dual-column and focus layouts. */
 .reader-page, [aria-label="Research library"] {
-  --reader-title: calc(var(--fs-title) + 6px);
-  --reader-title-wide: calc(var(--fs-title) + 8px);
+  --reader-title: calc(var(--fs-title) + 7px);
   --reader-body: calc(var(--fs-excerpt) + 3px);
   --library-title: calc(var(--fs-title) + 4px);
   --library-body: calc(var(--fs-excerpt) + 1px);
 }
-.reader-page .brief-story h2 { font-size: var(--reader-title); }
-/* A measure of about 75 characters (em, since ch is wide in this face). The
-   excerpt is cut to roughly 140 characters, which is three lines on a phone and
-   two on a wide screen, until the story's Details open. */
-.reader-page .reader-excerpt {
-  max-width: 36em; font-size: var(--reader-body); line-height: 1.6;
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+.reader-page { container-type: inline-size; max-width: 1000px; }
+.brief-toolbar {
+  display: flex; flex-wrap: wrap; align-items: center;
+  padding-block: 1rem; border-bottom: 2px solid var(--ink);
 }
-@media (min-width: 640px) { .reader-page .reader-excerpt { -webkit-line-clamp: 2; } }
-.reader-page .brief-story:has(details[open]) .reader-excerpt { display: block; overflow: visible; }
-.reader-page .brief-story .text-xs { font-size: calc(var(--fs-meta) + 1px); }
+.brief-heading { margin-right: auto; }
+.brief-heading h1 {
+  font-weight: 650; font-size: 1.6rem; letter-spacing: -.045em; line-height: 1.22;
+}
+.reader-eyebrow {
+  font-size: 11px; margin-top: .3rem; font-weight: 620; letter-spacing: .1em;
+  text-transform: uppercase; color: var(--accent);
+}
+.brief-tools, .catchup { display: flex; align-items: center; }
+.brief-tools { order: 1; }
+.catchup {
+  gap: .45rem; min-height: 44px; padding: 0 .75rem; font-size: var(--fs-ui-sm);
+  font-weight: 540; color: var(--secondary);
+}
+.catchup-switch { width: 26px; padding: 3px; border-radius: 12px; background: #717b78; }
+.catchup-switch::after { content: ""; display: block; width: 10px; height: 10px; background: white; border-radius: 50%; }
+.catchup[aria-pressed="true"] { color: var(--accent); }
+.catchup[aria-pressed="true"] .catchup-switch { background: #0f766e; }
+.catchup[aria-pressed="true"] .catchup-switch::after { margin-left: auto; }
+.coverage-panel[open] { order: 2; }
+.coverage-panel summary { font-size: var(--fs-ui-sm); }
+@container (max-width: 730px) {
+  .coverage-panel summary .tabular-nums { display: none; }
+  .brief-toolbar { padding-block: .55rem; }
+  .brief-heading h1 { font-size: 1.25rem; }
+  .catchup { padding-inline: .25rem; }
+}
+@container (max-width: 585px) {
+  .brief-toolbar { padding-block: 0; }
+  .brief-heading h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .reader-eyebrow { margin-top: 0; font-size: 10px; letter-spacing: .055em; }
+  .brief-tools { flex-basis: 100%; }
+  .catchup { margin-right: auto; padding: 0; }
+  .coverage-panel summary { padding-inline: 0; gap: .3rem; }
+  .coverage-panel[open] { order: 0; }
+  .coverage-panel[open] summary { margin-left: auto; }
+}
+.brief-story {
+  display: grid; align-items: start; grid-template-columns: minmax(0, 1fr);
+  gap: .35rem 1.5rem; padding-block: 1.45rem .75rem;
+  border-bottom: 1px solid var(--rule); overflow-wrap: anywhere;
+}
+.brief-story:focus-visible { outline: 2px solid var(--accent-ring); outline-offset: -2px; }
+.story-copy, .story-foot { min-width: 0; }
+.story-foot { grid-column: 1 / -1; }
+.brief-story:has(.story-art) { grid-template-columns: minmax(0, 1fr) 19%; }
+.story-art {
+  grid-area: 1 / 2; aspect-ratio: 1.3; overflow: hidden; width: 100%;
+  background: var(--accent-soft); border-radius: 3px;
+}
+.story-art img { width: 100%; height: 100%; object-fit: cover; }
+.story-kind, .edition-rank {
+  color: var(--accent); font-size: var(--fs-chip); font-weight: 730;
+  letter-spacing: .1em; text-transform: uppercase;
+}
+.edition-rank { padding-right: .5rem; border-right: 1px solid var(--rule); font-variant-numeric: tabular-nums; }
+.story-byline { margin-bottom: .55rem; }
+.brief-story h2 {
+  font-family: var(--display); font-weight: 700; line-height: 1.16;
+  font-size: calc(var(--reader-title) + clamp(0px, 1.2cqi - 4px, 6px));
+  letter-spacing: -.025em; text-wrap: pretty;
+}
+.brief-story[data-lead="true"] {
+  grid-template-columns: 39% minmax(0, 1fr); align-content: center;
+  column-gap: clamp(1.2rem, 3.4cqi, 2.2rem); row-gap: .5rem; padding-block: 1.5rem;
+  border-bottom-color: var(--ink);
+}
+.brief-story[data-lead="true"] .story-art { grid-area: 1 / 1 / 3 / 2; aspect-ratio: 1.27; align-self: center; }
+.brief-story[data-lead="true"] .story-copy { align-self: end; }
+.brief-story[data-lead="true"] .story-foot { grid-column: 2; }
+.brief-story[data-lead="true"] h2 {
+  font-size: calc(var(--fs-title) + clamp(16px, 3.3cqi, 33px)); letter-spacing: -.042em; line-height: 1.06;
+}
+.reader-page .reader-excerpt {
+  max-width: 38em; font-size: var(--reader-body); line-height: 1.53; color: var(--secondary);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+.brief-story[data-lead="true"] .reader-excerpt { -webkit-line-clamp: 3; margin-top: .8rem; }
+.brief-story:has(details[open]) .reader-excerpt { display: block; overflow: visible; }
+.reader-page[data-density="compact"] .brief-story { padding-block: .9rem .25rem; }
+.reader-page[data-density="compact"] .brief-story h2 { font: 620 var(--reader-title)/1.3 var(--font-geist-sans); }
+@container (max-width: 585px) {
+  .brief-story { padding-block: 1rem .5rem; column-gap: .8rem; }
+  .brief-story:has(.story-art) { grid-template-columns: minmax(0, 1fr) 23%; }
+  .story-art { aspect-ratio: 1; }
+  .brief-story[data-lead="true"] { grid-template-columns: minmax(0, 1fr); padding-block: 1.1rem .65rem; }
+  .brief-story[data-lead="true"] .story-copy { display: contents; }
+  .brief-story[data-lead="true"] .story-byline { margin-bottom: 0; }
+  .brief-story[data-lead="true"] .story-art { grid-area: 3 / 1; aspect-ratio: 1.86; margin: .4rem 0; }
+  .brief-story[data-lead="true"] .story-foot { grid-column: 1; }
+  .brief-story[data-lead="true"] .reader-excerpt { margin: 0; }
+  .brief-story[data-lead="true"] h2 { font-size: calc(var(--fs-title) + 18px); }
+}
 /* The signal line is the Details summary: counted evidence, then the toggle. */
 .brief-summary {
   display: flex; flex-wrap: wrap; align-items: center; gap: 0 .75rem;
   cursor: pointer; list-style: none; line-height: 1.45; padding-block: .35rem;
 }
 .brief-summary::-webkit-details-marker { display: none; }
-.brief-details-toggle { white-space: nowrap; color: #71717a; }
-.dark .brief-details-toggle { color: #a1a1aa; }
+.brief-details-toggle { white-space: nowrap; color: var(--accent-ink); font-weight: 600; }
+
 .brief-details-toggle::after { content: " +"; }
 details[open] > .brief-summary .brief-details-toggle::after { content: " \2212"; }
 .brief-summary:hover .brief-details-toggle { color: var(--accent); }
@@ -145,25 +277,44 @@ details[open] > .brief-summary .brief-details-toggle::after { content: " \2212";
 .reader-page .text-sm, [aria-label="Research library"] .text-sm { font-size: var(--fs-ui); }
 .reader-page .text-xs, [aria-label="Research library"] .text-xs { font-size: var(--fs-meta); }
 .reader-page .action-button { font-size: var(--fs-ui-sm); }
-@media (min-width: 640px) { .reader-page .brief-story h2 { font-size: var(--reader-title-wide); } }
-.reader-eyebrow { font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
-.reader-nav, .reader-icon { min-height: 44px; min-width: 44px; border-radius: 8px; padding: 8px 12px; font-size: 14px; }
-.reader-nav { display: inline-flex; align-items: center; justify-content: center; }
-.reader-chip { display: inline-flex; align-items: center; border-radius: 9999px; padding: 4px 12px; font-weight: 500; color: #71717a; }
-.dark .reader-chip { color: #a1a1aa; }
-.reader-nav[aria-current="page"], .reader-chip[aria-current="page"], .reader-chip[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent-soft); font-weight: 600; }
-.reader-nav:hover, .reader-icon:hover, .reader-chip:hover { background-color: #f0f1f3; }
-.dark .reader-nav:hover, .dark .reader-icon:hover, .dark .reader-chip:hover { background-color: #25272b; }
-.reader-chip:hover { color: #3f3f46; }
-.dark .reader-chip:hover { color: #d4d4d8; }
-.reader-chip[aria-current="page"]:hover, .reader-chip[aria-pressed="true"]:hover { color: var(--accent-ink); background: var(--accent-soft); }
 .reader-input { min-height: 44px; border: 1px solid #d4d4d8; border-radius: 8px; padding: 8px 12px; font-size: 14px; background: transparent; }
 .dark .reader-input { border-color: #52525b; }
 .reader-header button, .settings-drawer button, .settings-drawer select { min-height: 44px; }
 .reader-primary { background: #115e59 !important; color: white !important; border-color: #115e59 !important; }
 .coverage-panel summary, .brief-story summary { min-height: 44px; }
 .reader-dialog { color: inherit; }
-@media (max-width: 440px) { .reader-header .reader-nav { padding-inline: 8px; font-size: 13px; } }
+
+/* The X rail stays independently scrollable, with the same cards as Deck. */
+@media (min-width: 1024px) {
+  #home-x { padding-block: 1rem; }
+  #home-x > section { border-radius: 4px; box-shadow: none; border-color: var(--rule); }
+}
+footer .action-button { border-color: transparent; font-weight: 550; }
+footer .action-button:first-child { min-width: 44px; }
+
+.reddit-notice {
+  padding: .25rem 1rem; background: var(--paper); border-bottom: 1px solid var(--rule);
+  font-size: var(--fs-ui-sm); line-height: 1.5; color: var(--secondary);
+}
+.reddit-notice strong { font-size: var(--fs-ui); color: var(--ink); }
+.reddit-notice summary, .library-backup summary, .library-filters summary {
+  display: flex; align-items: center; gap: .6rem; min-height: 44px; list-style: none;
+  color: var(--accent-ink); font-weight: 600; overflow-wrap: anywhere;
+}
+.reddit-notice summary::before, .library-backup summary::before, .library-filters summary::before { content: "+"; }
+:is(.reddit-notice details, .library-backup, .library-filters)[open] > summary::before { content: "−"; }
+.library-head { border-bottom: 2px solid var(--ink); padding-bottom: 1rem; }
+.library-backup, .library-filters { font-size: var(--fs-ui); }
+.library-filters { border-bottom: 1px solid var(--rule); padding-block: .15rem; }
+.library-filters[open] { padding-bottom: 1rem; }
+[aria-label="Research library"] :is(input, select, label) { min-width: 0; max-width: 100%; }
+[aria-label="Research library"] article { overflow-wrap: anywhere; }
+@media (max-width: 639px) {
+  .library-head { display: grid; grid-template-columns: 1fr auto; padding-bottom: .6rem; }
+  .library-head > div { display: contents; }
+  .library-head p { grid-row: 2; grid-column: 1 / -1; margin: 0; }
+  .library-backup[open] { grid-row: 3; grid-column: 1 / -1; }
+}
 
 /* One focus style everywhere. */
 button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
@@ -337,6 +488,7 @@ details[open] > .story-details-summary::after { content: " \2212"; }
   display: inline-flex; width: 44px; height: 44px; align-items: center; justify-content: center;
   border-radius: .5rem; color: #71717a; transition: color .15s, background-color .15s;
 }
+.story-icon[hidden] { display: none; }
 .dark .story-icon { color: #a1a1aa; }
 .story-icon:hover:not(:disabled) { background-color: #f0f1f3; color: var(--accent); }
 .dark .story-icon:hover:not(:disabled) { background-color: #25272b; }

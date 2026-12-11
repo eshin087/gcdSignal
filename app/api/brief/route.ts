@@ -6,7 +6,7 @@ import { recallGood, rememberGood } from "@/lib/last-good";
 import { applyRelevance } from "@/lib/relevance";
 import { loadSource } from "@/lib/sources";
 import { sharedServerLoad } from "@/lib/server-cache";
-import { healthDetail, sourceHealth, summarizeHealth } from "@/lib/source-health";
+import { feedCacheMs, hasStaleSources, healthDetail, sourceHealth, summarizeHealth } from "@/lib/source-health";
 import type { BriefResponse, CategoryId, FeedItem, SourceHealth, SourceId } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -65,9 +65,9 @@ export async function GET(req: NextRequest) {
     };
     if (health.succeeded) rememberGood(cacheKey, result);
     return result;
-  }).catch((): BriefResponse => ({ schemaVersion: 2, top10: [], fetchedAt: new Date().toISOString(),
+  }, feedCacheMs).catch((): BriefResponse => ({ schemaVersion: 2, top10: [], fetchedAt: new Date().toISOString(),
     phase: phase as "primary" | "all", windowHours, error: "Brief service is busy. Try again later.",
     health: summarizeHealth([healthDetail("brief", "error")]) }));
-  return NextResponse.json(body, { headers: { "Cache-Control": body.stale || body.error
+  return NextResponse.json(body, { headers: { "Cache-Control": body.stale || body.error || hasStaleSources(body.health)
     ? "public, max-age=30, s-maxage=60" : "public, max-age=60, s-maxage=300, stale-while-revalidate=300" } });
 }

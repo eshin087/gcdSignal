@@ -1,7 +1,7 @@
 # Product and operating decisions
 
-These are accepted choices from project work, recorded 2026-09-11. They describe
-intent; [STATUS.md](STATUS.md) records which implementation has shipped.
+These are accepted choices from project work, updated 2026-12-11.
+[STATUS.md](STATUS.md) records which implementation has shipped.
 A later explicit user decision can supersede an entry.
 
 | ID | Decision | Reason and boundary |
@@ -17,6 +17,7 @@ A later explicit user decision can supersede an entry.
 | D09 | Settings is a visible gear with a vertical side panel. | Keep main navigation horizontal. Preserve theme/display choices and make controls usable on phones and with a keyboard. |
 | D10 | Keep public docs sanitized and local operator details private. | Public notes support contributors without exposing credentials, personal data or account-specific configuration. |
 | D11 | No public newsletter, paid summarization, web-wide crawler or browser extension in this release. | The reader uses attributed excerpts and transparent selection. Removal of newsletter code did not authorize deleting external subscriber records. |
+| D12 | Keep Reddit in Deck when its listing fails. | Show dated, matching cached posts when available and links to the selected communities. Distinguish unavailable, partial and empty results. Keep existing spending limits. |
 
 ## Changing a decision
 

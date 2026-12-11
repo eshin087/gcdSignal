@@ -33,6 +33,7 @@ Select additional checks for the affected contract:
 | Preferences and X URL validation | Unit suite reader-preferences |
 | Library/backup contracts | Unit suite library; node tests/library-browser.mjs for real IndexedDB |
 | Reader layout, Settings, navigation and keyboard | node tests/browser-smoke.mjs |
+| Reddit availability, cache dates and selected community links | Unit suites coverage-gaps and feed-cache plus node tests/browser-smoke.mjs for simulated outages and recovery |
 | X widgets, consent, storage recovery and stale work | node tests/x-browser.mjs |
 
 Unit suites are `tests/<name>.test.mjs`; run them with node --test and the

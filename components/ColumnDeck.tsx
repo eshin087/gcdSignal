@@ -41,6 +41,7 @@ export default function ColumnDeck({
   onFocusChange?: (focused: boolean) => void;
 }) {
   const deckRef = useRef<HTMLDivElement>(null);
+  const tabs = useRef<HTMLDivElement>(null);
   const deckPosition = useRef(0);
   const wasFocused = useRef(false);
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -56,20 +57,25 @@ export default function ColumnDeck({
   // Track which column is in view on mobile so the chip bar can highlight it.
   useEffect(() => {
     const deck = deckRef.current;
-    if (!deck) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            setActiveId(entry.target.getAttribute("data-feed-id"));
-          }
-        }
-      },
-      { root: deck, threshold: 0.6 }
-    );
-    for (const el of deck.querySelectorAll("[data-feed-id]")) observer.observe(el);
-    return () => observer.disconnect();
-  }, [items]);
+    if (!deck || focused) return;
+    // On phones each column is exactly one viewport wide. After a resize
+    // several previously visible columns can leave the viewport in any order.
+    const mobile = window.matchMedia("(width < 48rem)");
+    const update = () => {
+      if (!mobile.matches || !deck.clientWidth) return;
+      const index = Math.round(deck.scrollLeft / deck.clientWidth);
+      setActiveId(items[index]?.id ?? null);
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(deck);
+    deck.addEventListener("scroll", update, { passive: true });
+    return () => { observer.disconnect(); deck.removeEventListener("scroll", update); };
+  }, [items, focused]);
+
+  useEffect(() => {
+    const bar = tabs.current;
+    if (bar?.clientWidth) scrollColumnInRail(bar, bar.querySelector('[aria-pressed="true"]'), "nearest", "instant");
+  }, [activeId, focused]);
 
   useEffect(() => {
     onFocusChange?.(Boolean(focused));
@@ -168,16 +174,13 @@ export default function ColumnDeck({
         <button ref={exitButton} className="min-h-11 shrink-0 px-3 text-sm font-medium text-teal-700 focus-visible:outline-2 focus-visible:outline-teal-600 dark:text-teal-300" onClick={exitFocus}>Exit focus <span aria-hidden>↙</span></button>
       </div>}
       {/* Mobile source chips */}
-      <div hidden={Boolean(focused)} className={`${focused ? "hidden" : "flex"} shrink-0 gap-1.5 overflow-x-auto border-b border-black/[0.06] px-3 py-2 md:hidden dark:border-white/[0.06]`}>
+      <div ref={tabs} hidden={Boolean(focused)} role="group" aria-label="Deck sources" className={`${focused ? "hidden" : "flex"} home-switch shrink-0 overflow-x-auto md:hidden`}>
         {items.map((it) => (
           <button
             key={it.id}
             onClick={() => jumpTo(it.id)}
-            className={`flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[length:var(--fs-ui-sm)] font-medium transition-colors ${
-              activeId === it.id
-                ? "border-teal-500/50 bg-teal-500/10 text-teal-700 dark:text-teal-300"
-                : "border-black/10 text-zinc-500 dark:border-white/15"
-            }`}
+            aria-pressed={activeId === it.id}
+            className="min-h-11 min-w-max whitespace-nowrap px-3"
           >
             <ItemIcon it={it} />
             {itemLabel(it)}
@@ -190,7 +193,7 @@ export default function ColumnDeck({
       <div
         ref={deckRef}
         onWheel={onGutterWheel}
-        className="deck-scroll flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto scroll-smooth md:snap-none"
+        className="deck-scroll flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto motion-safe:scroll-smooth md:snap-none"
       >
         <div className={`mx-auto flex h-full gap-0 md:gap-3 md:px-3 md:py-3 ${focused ? "w-full max-w-4xl" : "min-w-max"}`}>
           {items.map((it) => {

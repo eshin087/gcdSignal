@@ -6,7 +6,7 @@ import { trendingFloor } from "@/lib/recency";
 import { applyRelevance } from "@/lib/relevance";
 import { isSourceId, loadSource } from "@/lib/sources";
 import { canonicalKey, sharedServerLoad } from "@/lib/server-cache";
-import { healthDetail, sourceHealth, summarizeHealth } from "@/lib/source-health";
+import { feedCacheMs, hasStaleSources, healthDetail, sourceHealth, summarizeHealth } from "@/lib/source-health";
 import type { FeedResponse } from "@/lib/types";
 
 const CACHE_FRESH = "public, max-age=60, s-maxage=300, stale-while-revalidate=300";
@@ -42,7 +42,8 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ source: str
       const checkedAt = health.details?.map((detail) => detail.checkedAt ?? "").sort().at(-1);
       const result: FeedResponse = { schemaVersion: 2, source, items, health, fetchedAt: checkedAt || new Date().toISOString(),
         ...(health.succeeded === 0 && health.details?.some((detail) => detail.status === "stale") ? { stale: true } : {}) };
-      if (!result.stale) rememberGood(cacheKey, result);
+      // A quiet listing is valid, but is not a useful backup during an outage.
+      if (!result.stale && (source !== "reddit" || items.length)) rememberGood(cacheKey, result);
       return result;
     } catch {
       const cached = recallGood<FeedResponse>(cacheKey);
@@ -54,7 +55,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ source: str
       return { schemaVersion: 2, source, items: [], fetchedAt: new Date().toISOString(),
         health: summarizeHealth([healthDetail(source, "error")]), error: "Source temporarily unavailable. Try again later." };
     }
-  }).catch((): FeedResponse => ({ schemaVersion: 2, source, items: [], fetchedAt: new Date().toISOString(),
+  }, feedCacheMs).catch((): FeedResponse => ({ schemaVersion: 2, source, items: [], fetchedAt: new Date().toISOString(),
     health: summarizeHealth([healthDetail(source, "error")]), error: "Feed service is busy. Try again later." }));
-  return NextResponse.json(body, { headers: { "Cache-Control": body.stale || body.error ? CACHE_STALE : CACHE_FRESH } });
+  return NextResponse.json(body, { headers: { "Cache-Control": body.stale || body.error || hasStaleSources(body.health) ? CACHE_STALE : CACHE_FRESH } });
 }

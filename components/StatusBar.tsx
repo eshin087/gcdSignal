@@ -97,7 +97,7 @@ export default function StatusBar({
 
       <span className="ml-auto flex items-center gap-2 md:ml-3">
         <button className="action-button" onClick={onOpenHelp} aria-label="Keyboard shortcuts" title="Keyboard shortcuts">?</button>
-        <button className="action-button hidden sm:inline-flex" onClick={onOpenPalette} aria-label="Open command palette" title="Command palette">⌘ K</button>
+        <button className="action-button hidden sm:inline-flex" onClick={onOpenPalette} aria-label="Open command palette" title="Commands (Ctrl or Cmd + K)">Commands</button>
       </span>
     </footer>
   );

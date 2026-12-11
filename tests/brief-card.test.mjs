@@ -63,6 +63,8 @@ test("only comparable vote totals are shown, and views are never called points",
 
 test("origin names a publisher's feed, else the linked site, else the community", () => {
   assert.equal(originLabel(item("a", { sourceMeta: "The Outlet" })), "The Outlet");
+  const via = item("aggregated", { sourceMeta: "Aggregator", externalUrl: "https://lab.example/report", excerpt: "New release" });
+  assert.deepEqual(briefAttribution(briefCard(story([via]))), ["lab.example", "Excerpt · Aggregator"]);
   assert.equal(originLabel(item("b")), "news.example");
   assert.equal(originLabel(item("c", { source: "reddit", url: "https://reddit.com/r/ai/comments/one", sourceMeta: "r/ai" })), "r/ai");
 });

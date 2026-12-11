@@ -25,7 +25,7 @@ const textCredit = (item: FeedItem) => item.sourceMeta ?? SOURCE_LABELS[item.sou
 
 /** A publisher's own feed carries its name; a shared link is named by its site. */
 export function originLabel(item: FeedItem): string {
-  if (ownFeed(item) && item.sourceMeta) return item.sourceMeta;
+  if (ownFeed(item) && !item.externalUrl && item.sourceMeta) return item.sourceMeta;
   return reportingPublisher(item) ?? textCredit(item);
 }
 

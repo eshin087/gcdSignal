@@ -8,7 +8,7 @@ import { fetchReddit } from "./reddit";
 import { fetchRss } from "./rss";
 import { fetchYouTube } from "./youtube";
 import { canonicalKey, sharedServerLoad } from "../server-cache";
-import { sourceHealth } from "../source-health";
+import { feedCacheMs, sourceHealth } from "../source-health";
 
 const splitList = (s: string | undefined) =>
   (s ?? "").split(",").map((x) => x.trim()).filter(Boolean);
@@ -54,9 +54,7 @@ export function isSourceId(v: string): v is SourceId {
 
 /** Public refresh and brief/column requests share one normalized five-minute load. */
 export function loadSource(source: SourceId, params: Record<string, string>): Promise<FeedItem[]> {
-  return sharedServerLoad(canonicalKey(`source:${source}`, params), async () => {
-    const items = await SOURCES[source](params, false);
-    sourceHealth(items, source); // stamp retrieval once, not each consumer/cache hit
-    return items;
-  });
+  return sharedServerLoad<FeedItem[]>(canonicalKey(`source:${source}`, params),
+    () => SOURCES[source](params, false),
+    (items) => feedCacheMs({ health: sourceHealth(items, source) }));
 }

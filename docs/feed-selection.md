@@ -72,7 +72,7 @@ stories are available. That pass never merges stories or their read state.
 Quiet windows may contain fewer than ten stories.
 
 The main Brief is not reranked by followed topics or company terms. Following
-adds a separate section using recently collected items. “Since your last visit”
+adds a separate section using recently collected items. “Since last visit”
 uses local first-seen/read state: “new to you” does not necessarily mean first
 published during this visit.
 
@@ -115,9 +115,8 @@ Deck sorting remains available for deeper browsing:
 
 - **Signal:** 45% freshness, 30% engagement percentile within each source and
   25% followed-topic match. Equal metric values share a rank; missing engagement
-  is neutral. There is no Builder bonus. When Reddit serves only its public
-  feed, which has no vote or comment counts, a post's position in Reddit's own
-  top-of-day order stands in for engagement; no number is invented or shown.
+  is neutral. There is no Builder bonus. The Reddit listing supplies votes
+  and comments when available. Missing counts stay blank.
 - **New:** publication time.
 - **Hot:** the adapter's existing ordering.
 - **Top / Discussed:** available score/comment values; missing metrics follow
@@ -130,7 +129,8 @@ engagement series, so Signal does not claim trending velocity or acceleration.
 
 Story grouping uses canonical article URLs and conservative recent-headline
 overlap. Tracking parameters are removed while article/video identity
-parameters remain. Integer/decimal model-version conflicts, different named
+parameters remain. Version comparison accepts typographic hyphens without
+changing stored story IDs. Integer/decimal model-version conflicts, different named
 companies and incompatible event types reduce false merges; representative-only
 comparison avoids transitive chains. Similar coverage can still split or merge
 incorrectly.
@@ -158,10 +158,15 @@ more than a week after publication keeps its original date. All AI columns show
 the last 72 hours; because papers arrive in weekday batches, the Papers column
 keeps its newest batch over weekends and holidays, for at most seven days.
 
-Reddit's public feed still links the article behind a link post, so such a post
-can join its story across sources. A contributor that is available but limited,
-such as Reddit without counts, reports that in its coverage details and in a
-note on its Deck column rather than as a failure.
+Reddit link posts preserve the discussion and the article. Existing OAuth
+credentials take priority over the public listing.
+[Reddit retired public RSS](https://support.reddithelp.com/hc/en-us/articles/55472297340308-Changelog-November-10-2026).
+An unavailable or entirely outdated listing counts as a failure. A working
+listing can still have no matches after topic filtering. If just one group
+fails, the column displays partial results. On failure, Deck can show dated
+posts for the same feed and category for up to 24 hours from retrieval.
+Empty results and failed retries do not replace or redate usable backups.
+Community links reflect the selected groups or the custom subreddit list.
 
 Responses include retrieval time, aggregate source health and available
 publisher/channel details. Health distinguishes successful, failed and stale
@@ -172,7 +177,9 @@ is unavailable.
 Browser response caching is shared between views: up to 24 entries, a
 five-minute fresh interval, 24-hour lifetime and bounded localStorage payload.
 Server loaders use canonical keys, bounded five-minute caches and concurrent
-request deduplication. Public manual refresh does not provide an unrestricted
+request deduplication. For responses containing stale contributors, the
+browser, server and CDN allow a recheck after one minute so refreshed
+publisher data can reach readers sooner. Public manual refresh does not provide an unrestricted
 upstream-cache bypass. CDN and source caches can also affect observed freshness.
 
 Last-good server responses are warm-instance memory, not durable storage. The
@@ -235,7 +242,7 @@ gates, sponsor and ambiguous-name rejection, unbiased Signal ranking,
 reporting-versus-platform counts, substantive Brief eligibility, 24/72-hour
 windows, repost age, release identity, library import/retention and security
 helpers. The coverage-gaps suite covers the Hacker News pool, publisher-default
-labels, Reddit's public feed, paper dating and the news roster.
+labels, Reddit listings, paper dating and the news roster.
 
 Optional node tests/library-browser.mjs exercises real IndexedDB with an
 isolated browser origin. node tests/browser-smoke.mjs runs fixture-based UI

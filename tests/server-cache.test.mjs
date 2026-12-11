@@ -52,6 +52,24 @@ test("single-flight loader converts synchronous exceptions to rejected promises"
   assert.equal(await sharedServerLoad("sync-throw", async () => "ok"), "ok");
 });
 
+test("stale publisher results get a shorter cache without reducing healthy or failed source intervals", async (t) => {
+  const { feedCacheMs } = load("../lib/source-health.ts");
+  let now = Date.now(), loads = 0;
+  t.mock.method(Date, "now", () => now);
+  const read = () => sharedServerLoad("stale-publishers", async () => ({
+    health: { details: [{ status: ++loads === 1 ? "stale" : "ok" }, { status: "error" }] },
+  }), feedCacheMs);
+  const initial = await read();
+  now += 59_999;
+  assert.equal(await read(), initial);
+  now += 1;
+  const current = await read();
+  assert.notEqual(current, initial);
+  now += 299_999;
+  assert.equal(await read(), current);
+  assert.equal(loads, 2);
+});
+
 test("report-only CSP hashes the exact shared scripts and limits X script/frame/connect origins", async () => {
   const headers = (await nextConfig.headers())[0].headers;
   assert.equal(headers.some((header) => header.key === "Content-Security-Policy"), false);

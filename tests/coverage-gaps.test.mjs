@@ -22,13 +22,12 @@ Module._load = function (request, parent, isMain) {
 let rss;
 try { rss = load("../lib/sources/rss.ts"); } finally { Module._load = originalLoad; }
 const { fetchHackerNews, mapHackerNewsHits, mergeHackerNews, POPULAR_MIN_POINTS } = load("../lib/sources/hackernews.ts");
-const { fetchReddit, mapRedditAtom, redditOutboundLink, REDDIT_FEED_NOTICE } = load("../lib/sources/reddit.ts");
+const { fetchReddit, redditOutboundLink } = load("../lib/sources/reddit.ts");
 const { fetchPapers, paperTimestamp } = load("../lib/sources/papers.ts");
 const { classify, isPaper, isPrimarySource, selectItems } = load("../lib/curation.ts");
 const { applyRelevance } = load("../lib/relevance.ts");
 const { resolveParams } = load("../lib/categories.ts");
-const { reportingPublisher, discussionPlatform, relatedTopic } = load("../lib/stories.ts");
-const { engagementPercentiles } = load("../lib/sort.ts");
+const { reportingPublisher, discussionPlatform, relatedTopic, sameEvent } = load("../lib/stories.ts");
 const { buildTop10 } = load("../lib/brief.ts");
 const { trendingFloor } = load("../lib/recency.ts");
 const { sourceHealth } = load("../lib/source-health.ts");
@@ -241,14 +240,17 @@ test("robotics, Nvidia and a bare Claude are AI; namesakes and graphics cards ar
   assert.deepEqual(applyRelevance("hackernews", pool).map((it) => it.id), ["robot", "nvidia", "claude"]);
 });
 
-/* ---------------- Reddit public feed ---------------- */
+test("typographic hyphens do not split reposts of a release or fuse distinct versions", () => {
+  const article = item("a", "Introducing GPT‑6.3", { url: "https://openai.com/index/example" });
+  const shared = item("b", "GPT-6.3", { source: "hackernews", externalUrl: article.url + "/" });
+  const result = buildTop10([article, shared], now);
+  assert.equal(result.length, 1);
+  assert.equal(result[0].members.length, 2);
+  assert.equal(sameEvent(article, { ...shared, title: "GPT-6.4" }), false);
+  assert.equal(sameEvent(article, { ...shared, title: "GPT-6" }), false);
+});
 
-const redditBody = (link, text = "") => `<table><tr><td><a href="https://www.reddit.com/r/singularity/comments/a/t/"><img src="https://b.thumbs.redditmedia.com/abc.jpg?s=1&amp;w=140" alt="t"/></a></td><td>${text} submitted by <a href="https://www.reddit.com/user/one"> /u/one </a><br/><span><a href="${link}">[link]</a></span> <span><a href="https://www.reddit.com/r/singularity/comments/a/t/">[comments]</a></span></td></tr></table>`;
-const redditEntries = () => [
-  { id: "t3_a", title: "OpenAI raises $11B at a $1.25T valuation", link: "https://www.reddit.com/r/singularity/comments/a/openai/", author: "/u/one", isoDate: new Date(now - 2 * HOUR).toISOString(), content: redditBody("https://techcrunch.com/2026/11/06/openai-raises/?utm_source=reddit&amp;ref=1") },
-  { id: "t3_b", title: "Benchmark chart for the new open model", link: "https://www.reddit.com/r/LocalLLaMA/comments/b/chart/", author: "/u/two", isoDate: new Date(now - 3 * HOUR).toISOString(), content: redditBody("https://i.redd.it/chart.png") },
-  { id: "t3_c", title: "Which local model do you run?", link: "https://www.reddit.com/r/LocalLLaMA/comments/c/which/", author: "/u/three", isoDate: new Date(now - 4 * HOUR).toISOString(), content: redditBody("https://www.reddit.com/r/LocalLLaMA/comments/c/which/", "I run a small LLM on a laptop.") },
-];
+/* ---------------- Reddit listings ---------------- */
 
 test("Reddit's own image, video and self-post links are not outside sources", () => {
   assert.equal(redditOutboundLink("https://techcrunch.com/a?x=1&amp;y=2"), "https://techcrunch.com/a?x=1&y=2");
@@ -257,49 +259,69 @@ test("Reddit's own image, video and self-post links are not outside sources", ()
   }
 });
 
-test("the public Reddit feed keeps a link post's article and Reddit's own order", () => {
-  const items = mapRedditAtom(redditEntries());
-  assert.equal(items[0].externalUrl, "https://techcrunch.com/2026/11/06/openai-raises/?utm_source=reddit&ref=1");
-  assert.equal(items[0].thumbnail, "https://b.thumbs.redditmedia.com/abc.jpg?s=1&w=140");
-  assert.equal(items[0].sourceMeta, "r/singularity");
-  assert.equal(reportingPublisher(items[0]), "techcrunch.com");
-  assert.equal(discussionPlatform(items[0]), "reddit");
-  assert.deepEqual(items.slice(1).map((it) => it.externalUrl), [undefined, undefined]);
-  assert.ok(items[2].excerpt.startsWith("I run a small LLM"));
-  // No count is invented; the feed's order still says which post leads.
-  assert.ok(items.every((it) => it.score === undefined && it.comments === undefined));
-  assert.deepEqual(items.map((it) => it.sourceRank), [1, 0.5, 0]);
-  const ranks = engagementPercentiles(items);
-  assert.deepEqual(items.map((it) => ranks.get(it)), [1, 0.5, 0]);
-  assert.equal(mapRedditAtom(redditEntries().slice(0, 1))[0].sourceRank, undefined);
-});
-
-const thing = (id, url) => `<div class=" thing id-t3_${id} link" data-fullname="t3_${id}" data-permalink="/r/OpenAI/comments/${id}/t/" data-url="${url}" data-score="42" data-comments-count="7" data-timestamp="${now - HOUR}" data-author="one" data-subreddit-prefixed="r/OpenAI"><a class="title may-blank" href="${url}">OpenAI model post ${id}</a></div>`;
+const thing = (id, url, at = Date.now() - HOUR) => `<div class=" thing id-t3_${id} link" data-fullname="t3_${id}" data-permalink="/r/OpenAI/comments/${id}/t/" data-url="${url}" data-score="42" data-comments-count="7" data-timestamp="${at}" data-author="one" data-subreddit-prefixed="r/OpenAI"><a class="title may-blank" href="${url}">OpenAI model post ${id}</a></div>`;
 const escapeXml = (value) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const redditAtom = () => `<feed xmlns="http://www.w3.org/2005/Atom"><title>top</title>${redditEntries().map((entry) =>
-  `<entry><author><name>${entry.author}</name></author><content type="html">${escapeXml(entry.content)}</content><id>${entry.id}</id><link href="${entry.link}"/><published>${entry.isoDate}</published><updated>${entry.isoDate}</updated><title>${escapeXml(entry.title)}</title></entry>`).join("")}</feed>`;
-
-test("Reddit's scored listing drops media links; the fallback feed says counts are missing", async () => {
+test("Reddit keeps scored links, skips invalid dates and does not invent missing counts", async () => {
   const savedId = process.env.REDDIT_CLIENT_ID;
   delete process.env.REDDIT_CLIENT_ID;
   const urls = [];
   try {
-    const scored = await withFetch((url) => { urls.push(url); return new Response(thing("x", "https://i.redd.it/x.png") + thing("y", "https://www.wired.com/story/openai/")); },
-      () => fetchReddit({ subs: "singularity+OpenAI" }));
+    const scored = await withFetch((url) => {
+      urls.push(url);
+      return new Response(thing("x", "https://i.redd.it/x.png")
+        + thing("bad", "https://example.com/", "invalid")
+        + thing("y", "https://www.wired.com/story/openai/").replace('data-score="42"', 'data-score=""'));
+    }, () => fetchReddit({ subs: "singularity+OpenAI" }));
     assert.ok(urls[0].includes("/r/OpenAI+singularity/top/"), "requests Reddit's canonical order directly");
     assert.deepEqual(scored.map((it) => it.externalUrl), [undefined, "https://www.wired.com/story/openai/"]);
     assert.equal(scored[0].score, 42);
-    assert.equal(sourceHealth(scored, "reddit").details[0].message, undefined);
-
-    const fallback = await withFetch((url) => url.includes("top.rss") ? new Response(redditAtom())
-      : new Response("<html>Please wait for verification</html>"), () => fetchReddit({ subs: "singularity+OpenAI" }));
-    assert.equal(fallback.length, 3);
-    assert.ok(fallback.some((it) => it.externalUrl?.startsWith("https://techcrunch.com/")));
-    const health = sourceHealth(fallback, "reddit");
-    assert.equal(health.degraded, false, "the public feed is still coverage");
-    assert.equal(health.details[0].status, "ok");
-    assert.equal(health.details[0].message, REDDIT_FEED_NOTICE);
+    assert.equal(scored[1].score, undefined);
+    assert.equal(scored[1].comments, 7);
+    assert.equal(discussionPlatform(scored[1]), "reddit");
+    assert.equal(reportingPublisher(scored[1]), "wired.com");
+    assert.equal(sourceHealth(scored, "reddit").degraded, false);
+    const old = thing("old", "https://example.com/post", Date.now() - 96 * HOUR);
+    await assert.rejects(withFetch(() => new Response(old), () => fetchReddit({ subs: "OpenAI" })), /no recent posts/);
+    const partial = await withFetch((url) => new Response(url.includes("OpenAI") ? old : thing("z", "https://example.com/story")),
+      () => fetchReddit({ subs: "OpenAI", subsB: "artificial" }));
+    assert.equal(partial.length, 1);
+    assert.equal(sourceHealth(partial, "reddit").failed, 1);
+    const weekly = await withFetch(() => new Response(old), () => fetchReddit({ subs: "OpenAI", window: "week" }));
+    assert.equal(weekly.length, 1, "a weekly intersection may legitimately have earlier posts");
+    const attempted = [];
+    await assert.rejects(withFetch((url) => {
+      attempted.push(url);
+      return new Response("<html>Please wait for verification</html>");
+    }, () => fetchReddit({ subs: "singularity+OpenAI" })), /challenge/);
+    assert.equal(attempted.length, 1, "no request to the discontinued Atom feed");
   } finally { if (savedId !== undefined) process.env.REDDIT_CLIENT_ID = savedId; }
+});
+
+test("one OAuth token serves both Reddit groups and keeps discussion and article links separate", async () => {
+  const savedId = process.env.REDDIT_CLIENT_ID, savedSecret = process.env.REDDIT_CLIENT_SECRET;
+  process.env.REDDIT_CLIENT_ID = "fixture";
+  process.env.REDDIT_CLIENT_SECRET = "fixture";
+  const urls = [];
+  try {
+    const items = await withFetch((url) => {
+      urls.push(url);
+      if (url.includes("access_token")) return json({ access_token: "fixture", expires_in: 3600 });
+      const sub = url.split("/r/")[1].split("/")[0];
+      return json({ data: { children: [{ data: {
+        id: sub, title: "OpenAI updates its models", permalink: "/r/" + sub + "/comments/one",
+        url: "https://example.com/story", created_utc: Date.now() / 1000 - 1500,
+        score: 12, num_comments: 0, subreddit_name_prefixed: "r/" + sub,
+      } }] } });
+    }, () => fetchReddit({ subs: "artificial", subsB: "OpenAI" }));
+    assert.equal(urls.length, 3);
+    assert.equal(items.length, 2);
+    assert.equal(items[0].url, "https://www.reddit.com/r/artificial/comments/one");
+    assert.equal(items[0].externalUrl, "https://example.com/story");
+    assert.equal(items[0].comments, 0);
+  } finally {
+    if (savedId === undefined) delete process.env.REDDIT_CLIENT_ID; else process.env.REDDIT_CLIENT_ID = savedId;
+    if (savedSecret === undefined) delete process.env.REDDIT_CLIENT_SECRET; else process.env.REDDIT_CLIENT_SECRET = savedSecret;
+  }
 });
 
 /* ---------------- Papers ---------------- */

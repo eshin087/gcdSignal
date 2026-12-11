@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { clearHealth, reportHealth } from "@/lib/feed-health";
 import { timeAgo } from "@/lib/fetch-helpers";
 import { SOURCE_COLORS } from "@/lib/feeds";
+import { CATEGORIES } from "@/lib/categories";
 import { selectItems } from "@/lib/curation";
 import { usePrefs } from "@/lib/use-prefs";
 import { sortItems } from "@/lib/sort";
@@ -50,6 +51,7 @@ export default function FeedColumn({
     status,
     error,
     stale,
+    partial,
     fetchedAt,
     pendingCount,
     apply,
@@ -125,6 +127,8 @@ export default function FeedColumn({
   // A contributor can be available yet limited, e.g. Reddit without vote counts.
   const coverageNote = coverage?.details?.find((detail) => detail.status === "ok" && detail.message)?.message;
 
+  const showRedditNotice = feed.source === "reddit" && status !== "loading"
+    && (status === "error" || stale || (!searching && poolSize === 0));
   const badgeValue = useCountUp(sortedUnseen.length);
   const color = SOURCE_COLORS[feed.source];
   const networkBlocked = error !== null && /\b(403|429|blocked|rate limited)\b/i.test(error);
@@ -146,9 +150,9 @@ export default function FeedColumn({
         countTitle={searching ? `${total} matches` : `${unseen.length} new · ${poolSize} total`}
         onRefresh={manualRefresh} refreshing={status === "loading"} extraAction={headerAction} dragHandleProps={dragHandleProps} />
 
-      {status === "ok" && stale && (
+      {status === "ok" && stale && !showRedditNotice && (
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-amber-500/20 bg-amber-500/[0.07] px-3 py-1.5 text-[length:var(--fs-ui-sm)] leading-tight text-amber-800 dark:border-amber-400/15 dark:text-amber-300">
-          <span>Cached results · updated {fetchedAt ? timeAgo(fetchedAt) : "earlier"}</span>
+          <span>{partial ? "Partial coverage" : "Cached results"} · updated {fetchedAt ? timeAgo(fetchedAt) : "earlier"}</span>
           <button
             onClick={() => refetch(true)}
             className="shrink-0 font-semibold underline-offset-2 hover:underline"
@@ -188,7 +192,11 @@ export default function FeedColumn({
 
         {status === "loading" && <ColumnSkeleton label={feed.label} />}
 
-        {status === "error" && (
+        {showRedditNotice && <RedditNotice feed={feed} category={category} fetchedAt={fetchedAt}
+          mode={status === "error" ? "error" : partial ? "partial" : stale ? "cached" : "empty"}
+          retry={() => refetch(true)} />}
+
+        {status === "error" && !showRedditNotice && (
           <div className="mx-3 my-4 rounded-lg border border-red-500/20 bg-red-500/[0.05] p-3 text-xs leading-relaxed text-red-700 dark:border-red-400/20 dark:text-red-300/90">
             <p className="mb-1 font-medium">
               {networkBlocked
@@ -206,7 +214,7 @@ export default function FeedColumn({
         )}
 
         {status === "ok" && total < 5 && prefs.contentMode === "builder" && !feed.isCustom && !searching && <div className="px-3 py-2 text-xs text-zinc-600 dark:text-zinc-400">Fewer builder matches here. <button className="action-button" onClick={() => setPrefs((p) => ({ ...p, contentMode: "broad" }))}>Explore Broad</button></div>}
-        {status === "ok" && total === 0 && (
+        {status === "ok" && total === 0 && (!showRedditNotice || poolSize > 0) && (
           <div className="px-4 py-10 text-center">
             <p className="text-xs text-zinc-500">
               {searching ? "No matches in this feed." : "Nothing matching right now."}
@@ -254,6 +262,40 @@ export default function FeedColumn({
       </div>
     </section>
   );
+}
+
+/** Keep the same scope as the failed request, including both sides of a
+ * topic intersection. Only plain subreddit names become outbound links. */
+function RedditNotice({ feed, category, mode, fetchedAt, retry }: {
+  feed: VisibleFeed; category: CategoryId; mode: "error" | "cached" | "partial" | "empty";
+  fetchedAt: string | null; retry: () => void;
+}) {
+  const { subs, subsB } = CATEGORIES[category].reddit;
+  const groups = feed.isCustom ? [feed.params?.sub] : [subs, subsB];
+  const names = groups.flatMap((group) => group?.split("+") ?? []).filter((name) => /^[a-z0-9_]+$/i.test(name));
+  const communities = new Map(names.map((name) => [name.toLowerCase(), name]));
+  const label = {
+    error: "Reddit is unavailable",
+    cached: "Reddit · cached posts",
+    partial: "Some Reddit communities are unavailable",
+    empty: "No matching Reddit posts",
+  }[mode];
+  return <aside aria-label="Reddit coverage" className="reddit-notice">
+    <div className="flex items-center justify-between gap-2">
+      <strong role="status">{label}</strong>
+      <button className="story-action font-medium" onClick={retry}>Retry</button>
+    </div>
+    {mode === "cached" && fetchedAt && <p>Last retrieved <time dateTime={fetchedAt}>{new Date(fetchedAt).toLocaleString(undefined, {
+      month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short",
+    })}</time></p>}
+    {mode === "error" && <p>There are no recent cached posts for this feed.</p>}
+    {communities.size > 0 && <details open={mode === "error" || mode === "empty"}>
+      <summary>Open communities on Reddit</summary>
+      <div className="flex flex-wrap gap-x-3">
+        {[...communities.values()].map((sub) => <a key={sub} className="story-action" href={`https://www.reddit.com/r/${sub}/`} target="_blank" rel="noopener noreferrer">r/{sub} ↗</a>)}
+      </div>
+    </details>}
+  </aside>;
 }
 
 /** Loading state: a short status line, then shimmer rows. */

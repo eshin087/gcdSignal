@@ -40,9 +40,10 @@ the missing user action before adding another status panel.
   stable identity. Documented behavior is not a claim that every event is distinct.
 - Local libraries and X links do not synchronize across devices.
 - The AI word list is fixed text and ages as new model and company names appear.
-- Reddit's scored listing has failed from production hosting since at least
-  2026-11-08; the public feed in use there carries no vote or comment counts.
-  The cause is not diagnosed.
+- Reddit's scored listing has failed from production hosting. Reddit retired
+  its public RSS fallback in November 2026. Check scored access from a hosted
+  preview before relying on fresh posts there. Local success only verifies
+  the local connection.
 - The GitHub column ranks recently pushed repositories by all-time stars, so it
   shows established projects, not new ones. Repositories created in the last
   month, with stars divided by age, would show what is rising.
