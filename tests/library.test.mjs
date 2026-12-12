@@ -63,6 +63,15 @@ test("backup roundtrip preserves saved/read/follow state, notes, collections and
   assert.deepEqual(parsed.followedTerms, ["Anthropic", "AI safety"]);
 });
 
+test("backups keep saves and notes from retired feeds readable", () => {
+  const post = item("old", { source: "reddit", url: "https://www.reddit.com/r/ai/comments/old/", sourceMeta: "r/ai" });
+  const saved = { ...createLibraryRecord(post, now), savedAt: now, note: "Reference" };
+  const { records } = parseLibraryBackup(serializeLibraryBackup([saved]));
+  assert.equal(records[0].item.source, "reddit");
+  assert.equal(records[0].savedAt, now);
+  assert.equal(records[0].note, saved.note);
+});
+
 test("backup conflicts preserve both notes and imported collection information without duplication", () => {
   const existing = record("one", { note: "Current research note", collection: "Work" });
   const incoming = record("one", { note: "Older useful observation", collection: "Research", savedAt: now });

@@ -1,4 +1,5 @@
-import type { BriefResponse, FeedResponse } from "./types";
+import type { BriefResponse, BriefStory, FeedResponse, SourceHealth } from "./types";
+import { feedCacheMs } from "./source-health";
 
 type Payload = FeedResponse | BriefResponse;
 interface Entry { data: Payload; at: number }
@@ -22,7 +23,14 @@ function hydrate() {
       const [url, entry] = row;
       if (typeof url === "string" && url.startsWith("/api/") && entry && typeof entry.at === "number"
         && Date.now() - entry.at < TTL && entry.at <= Date.now() && entry.data
-        && (Array.isArray(entry.data.items) || Array.isArray(entry.data.top10))) memory.set(url, entry);
+        && (Array.isArray(entry.data.items) || Array.isArray(entry.data.top10))) {
+        // Older full Briefs can contain retired posts, even as secondary links.
+        const { source, top10, health } = entry.data;
+        if (source === "reddit"
+          || (Array.isArray(top10) && top10.some((story: BriefStory) => story?.sources?.includes("reddit")))
+          || (Array.isArray(health?.details) && health.details.some((detail: SourceHealth) => /^reddit\b/i.test(detail?.id)))) continue;
+        memory.set(url, entry);
+      }
     }
   } catch { /* Storage may be disabled. */ }
 }
@@ -54,7 +62,7 @@ export function cachedFeed<T extends Payload>(url: string): T | null {
 export function loadFeed<T extends Payload>(url: string, fresh = false): Promise<T> {
   hydrate();
   const entry = memory.get(url);
-  if (!fresh && entry && !entry.data.stale && Date.now() - entry.at < FRESH_MS) return Promise.resolve(entry.data as T);
+  if (!fresh && entry && !entry.data.stale && Date.now() - entry.at < feedCacheMs(entry.data)) return Promise.resolve(entry.data as T);
   const key = url;
   const existing = inflight.get(key);
   if (existing) return existing as Promise<T>;

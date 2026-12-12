@@ -40,7 +40,8 @@ export default function HomeColumns({ category, refreshKey, showX, onFocusChange
       else {
         const original = returnFocus.current;
         const named = [...document.querySelectorAll<HTMLButtonElement>("button[aria-label]")].find((button) => button.getAttribute("aria-label") === returnFocusName.current && button.getClientRects().length > 0);
-        const fallback = [...document.querySelectorAll<HTMLButtonElement>('button[aria-label^="Focus "], .reader-nav[aria-current="page"]')].find((button) => button.getClientRects().length > 0);
+        const fallback = brief.current?.querySelector<HTMLButtonElement>('button[aria-label="Focus Brief"]')
+          ?? document.querySelector<HTMLElement>('.reader-nav[aria-current="page"]');
         (original?.isConnected && original.getClientRects().length > 0 ? original : named ?? fallback)?.focus({ preventScroll: true });
       }
     });
@@ -78,10 +79,36 @@ export default function HomeColumns({ category, refreshKey, showX, onFocusChange
     // Geometry also handles desktop → phone resizes, where both columns were
     // previously visible and only one now fits. Observation order cannot decide it.
     const update = () => setActive(container.scrollLeft < container.clientWidth / 2 ? "brief" : "x-discovery");
+    const wide = window.matchMedia("(min-width: 64rem)");
+    // Chrome can restore the last desktop snap target while reflowing to
+    // one column. Pause snapping for the resize, or until the next input.
+    let timer: number | undefined;
+    const enableSnap = () => {
+      window.clearTimeout(timer);
+      container.style.removeProperty("scroll-snap-type");
+    };
+    const onBreakpoint = () => {
+      enableSnap();
+      if (wide.matches) return;
+      container.style.scrollSnapType = "none";
+      const readingX = x.current?.contains(document.activeElement);
+      container.scrollTo({ left: readingX ? container.clientWidth : 0, behavior: "instant" });
+      update();
+      timer = window.setTimeout(enableSnap, 100);
+    };
     const observer = new ResizeObserver(update);
     observer.observe(container);
+    wide.addEventListener("change", onBreakpoint);
     container.addEventListener("scroll", update, { passive: true });
-    return () => { observer.disconnect(); container.removeEventListener("scroll", update); };
+    const inputs = ["pointerdown", "wheel", "focusin", "keydown"];
+    for (const event of inputs) container.addEventListener(event, enableSnap, { passive: true });
+    return () => {
+      observer.disconnect();
+      wide.removeEventListener("change", onBreakpoint);
+      container.removeEventListener("scroll", update);
+      for (const event of inputs) container.removeEventListener(event, enableSnap);
+      enableSnap();
+    };
   }, [showX]);
 
   const jump = (id: "brief" | "x-discovery") => {
@@ -97,16 +124,15 @@ export default function HomeColumns({ category, refreshKey, showX, onFocusChange
       <span className="min-w-0 flex-1 truncate text-sm text-zinc-600 dark:text-zinc-400">Focus · {focused === "brief" ? "Brief" : "AI on X"}</span>
       <button ref={exitButton} className="min-h-11 shrink-0 px-3 text-sm font-medium text-teal-700 focus-visible:outline-2 focus-visible:outline-teal-600 dark:text-teal-300" onClick={exitFocus}>Exit focus <span aria-hidden>↙</span></button>
     </div>}
-    {showX && <div hidden={Boolean(focused)} role="group" aria-label="Home columns" className={`${focused ? "hidden" : "flex"} shrink-0 items-center gap-2 border-b border-zinc-200 px-3 py-1 lg:hidden dark:border-zinc-800`}>
-      <span className="mr-auto text-xs text-zinc-500 dark:text-zinc-400">Swipe columns</span>
-      <button className="action-button min-h-11" aria-label="Jump to Brief column" aria-controls="home-brief" aria-pressed={active === "brief"} onClick={() => jump("brief")}>Brief</button>
-      <button className="action-button min-h-11" aria-label="Jump to X column" aria-controls="home-x" aria-pressed={active === "x-discovery"} onClick={() => jump("x-discovery")}><XBrandIcon /> AI on X →</button>
+    {showX && <div hidden={Boolean(focused)} role="group" aria-label="Home columns" className={`home-switch ${focused ? "hidden" : "flex"} shrink-0 items-center lg:hidden`}>
+      <button className="min-h-11" aria-label="Jump to Brief column" aria-controls="home-brief" aria-pressed={active === "brief"} onClick={() => jump("brief")}>The Brief</button>
+      <button className="min-h-11" aria-label="Jump to X column" aria-controls="home-x" aria-pressed={active === "x-discovery"} onClick={() => jump("x-discovery")}><XBrandIcon /> AI on X</button>
     </div>}
-    <div ref={scroll} className={`home-columns deck-scroll mx-auto flex min-h-0 w-full flex-1 snap-x snap-mandatory overflow-x-auto overscroll-x-contain lg:snap-none lg:overflow-x-hidden ${focused ? "max-w-4xl" : "max-w-[1400px] lg:pr-4"}`}>
+    <div ref={scroll} className={`home-columns deck-scroll mx-auto flex min-h-0 w-full flex-1 snap-x snap-mandatory overflow-x-auto overscroll-x-contain lg:snap-none lg:overflow-x-hidden ${focused ? "max-w-4xl" : "max-w-[1400px] lg:pr-6"}`}>
       <div ref={brief} id="home-brief" data-feed-id="brief" hidden={Boolean(focused && focused !== "brief")} style={focused && focused !== "brief" ? { display: "none" } : undefined} tabIndex={-1} className={`flex min-h-0 min-w-0 w-full shrink-0 snap-start flex-col focus-visible:outline-2 focus-visible:outline-teal-600 ${focused ? "" : "lg:w-auto lg:flex-1"}`}>
         <BriefView category={category} refreshKey={refreshKey} focusActive={Boolean(focused)} onFocus={(trigger) => enterFocus("brief", trigger)} />
       </div>
-      {showX && <div ref={x} id="home-x" data-feed-id="x-discovery" hidden={Boolean(focused && focused !== "x-discovery")} style={focused && focused !== "x-discovery" ? { display: "none" } : undefined} tabIndex={-1} className={`flex min-h-0 min-w-0 w-full shrink-0 snap-start flex-col focus-visible:outline-2 focus-visible:outline-teal-600 ${focused ? "" : "lg:w-[380px] lg:pb-4 xl:w-[420px]"}`}>
+      {showX && <div ref={x} id="home-x" data-feed-id="x-discovery" hidden={Boolean(focused && focused !== "x-discovery")} style={focused && focused !== "x-discovery" ? { display: "none" } : undefined} tabIndex={-1} className={`flex min-h-0 min-w-0 w-full shrink-0 snap-start flex-col focus-visible:outline-2 focus-visible:outline-teal-600 ${focused ? "" : "lg:w-[350px] xl:w-[390px]"}`}>
         <XReadingPanel refreshKey={refreshKey} headerAction={focusAction} />
       </div>}
     </div>

@@ -29,7 +29,7 @@ test("Builder, Broad, and topic gates are distinct", () => {
   assert.equal(selectItems([chatter], prefs, "security", true).length, 1);
 });
 test("explicit author and outlet mutes apply even to custom feeds", () => {
-  const post = item("post", "OpenAI SDK release", { source: "reddit", author: "Alice", sourceMeta: "r/LocalLLaMA" });
+  const post = item("post", "OpenAI SDK release", { source: "youtube", author: "Alice", sourceMeta: "AI channel" });
   assert.equal(selectItems([post], { ...prefs, mutedAuthors: [authorKey(post)] }, "trending", true).length, 0);
   assert.equal(selectItems([post], { ...prefs, mutedOutlets: [outletKey(post)] }, "trending").length, 0);
 });
@@ -44,7 +44,7 @@ test("missing and tied engagement receive neutral equal ranks", () => {
   assert.equal(ranks.get(pool[2]), 1);
 });
 test("platform-normalized votes and views are comparable", () => {
-  const pool = [item("r1", "a", { source: "reddit", score: 10 }), item("r2", "b", { source: "reddit", score: 20 }), item("y1", "c", { source: "youtube", score: 100000 }), item("y2", "d", { source: "youtube", score: 200000 })];
+  const pool = [item("r1", "a", { source: "hackernews", score: 10 }), item("r2", "b", { source: "hackernews", score: 20 }), item("y1", "c", { source: "youtube", score: 100000 }), item("y2", "d", { source: "youtube", score: 200000 })];
   const ranks = engagementPercentiles(pool);
   assert.equal(ranks.get(pool[1]), ranks.get(pool[3]));
 });

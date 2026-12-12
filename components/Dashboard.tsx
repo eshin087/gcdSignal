@@ -330,8 +330,8 @@ function ReaderShell({ children }: { children: React.ReactNode }) {
         onOpenHelp={() => setHelpOpen(true)}
         onOpenPalette={() => setPaletteOpen(true)}
       /> : <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-zinc-200 px-4 py-1 text-xs text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
-        <span>Personal library · stored in this browser</span>
-        <div className="flex gap-2"><button className="action-button" onClick={() => setHelpOpen(true)} aria-label="Keyboard shortcuts">?</button><button className="action-button" onClick={() => setPaletteOpen(true)} aria-label="Open command palette">⌘ K</button></div>
+        <span>Library saved in this browser</span>
+        <div className="flex gap-2"><button className="action-button" onClick={() => setHelpOpen(true)} aria-label="Keyboard shortcuts">?</button><button className="action-button" onClick={() => setPaletteOpen(true)} aria-label="Open command palette" title="Commands (Ctrl or Cmd + K)">Commands</button></div>
       </footer>}</div>
 
       {settingsOpen && <SettingsDrawer

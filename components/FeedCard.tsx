@@ -62,6 +62,7 @@ function Thumb({ src, compact }: { src: string; compact: boolean }) {
       width={compact ? 48 : 72}
       height={compact ? 36 : 54}
       loading="lazy"
+      decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className={`flex-none rounded-md object-cover ${
@@ -207,7 +208,7 @@ export default function FeedCard({
         {item.sourceMeta && (
           <span className="inline-flex min-w-0 items-center gap-1">
             {host && <Favicon host={host} color={color} />}
-            <span className="truncate font-medium" style={{ color }}>
+            <span className="truncate font-medium text-zinc-600 dark:text-zinc-300">
               {item.sourceMeta}
             </span>
           </span>

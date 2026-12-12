@@ -50,12 +50,12 @@ export default function FeedColumn({
     status,
     error,
     stale,
+    partial,
     fetchedAt,
     pendingCount,
     apply,
     refetch,
     requestKey,
-    health: coverage,
   } = useFeed(
     feed.source,
     feed.params,
@@ -122,9 +122,6 @@ export default function FeedColumn({
   }, [feed.id, health, poolSize, fetchedAt]);
   useEffect(() => () => clearHealth(feed.id), [feed.id]);
 
-  // A contributor can be available yet limited, e.g. Reddit without vote counts.
-  const coverageNote = coverage?.details?.find((detail) => detail.status === "ok" && detail.message)?.message;
-
   const badgeValue = useCountUp(sortedUnseen.length);
   const color = SOURCE_COLORS[feed.source];
   const networkBlocked = error !== null && /\b(403|429|blocked|rate limited)\b/i.test(error);
@@ -148,7 +145,7 @@ export default function FeedColumn({
 
       {status === "ok" && stale && (
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-amber-500/20 bg-amber-500/[0.07] px-3 py-1.5 text-[length:var(--fs-ui-sm)] leading-tight text-amber-800 dark:border-amber-400/15 dark:text-amber-300">
-          <span>Cached results · updated {fetchedAt ? timeAgo(fetchedAt) : "earlier"}</span>
+          <span>{partial ? "Partial coverage" : "Cached results"} · updated {fetchedAt ? timeAgo(fetchedAt) : "earlier"}</span>
           <button
             onClick={() => refetch(true)}
             className="shrink-0 font-semibold underline-offset-2 hover:underline"
@@ -156,12 +153,6 @@ export default function FeedColumn({
             Retry
           </button>
         </div>
-      )}
-
-      {status === "ok" && coverageNote && (
-        <p data-coverage-note className="shrink-0 border-b border-black/[0.06] px-3 py-1.5 text-[length:var(--fs-ui-sm)] leading-tight text-zinc-600 dark:border-white/[0.06] dark:text-zinc-400">
-          {coverageNote}
-        </p>
       )}
 
       <div

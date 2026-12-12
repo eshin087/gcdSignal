@@ -16,12 +16,13 @@ export default function CategoryTabs({
   onChange: (c: CategoryId) => void;
 }) {
   return (
-    <nav className="flex gap-1 overflow-x-auto" aria-label="AI category">
+    <nav className="mx-auto flex max-w-[1400px] gap-5 overflow-x-auto px-4 sm:gap-7 sm:px-6" aria-label="AI category">
       {CATEGORY_IDS.map((id) => {
         const active = id === category;
         return (
           <Link
             key={id}
+            prefetch={false}
             href={viewHref(view, id)}
             scroll={false}
             onClick={(e) => { if (isPlainClick(e)) onChange(id); }}

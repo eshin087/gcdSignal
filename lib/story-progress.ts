@@ -62,7 +62,7 @@ export function followedBriefRecords<T extends FollowRecord>(
   snapshotAt: number,
 ): T[] {
   const terms = followedTerms.map((term) => term.trim().toLowerCase()).filter(Boolean);
-  return records.filter((record) => !record.dismissedAt && !isMuted(record.item, prefs)
+  return records.filter((record) => record.item.source !== "reddit" && !record.dismissedAt && !isMuted(record.item, prefs)
     && Date.parse(record.item.timestamp) >= snapshotAt - 72 * 3600000 && (
       record.followedAt || classify(record.item).topics.some((topic) => prefs.followedTopics.includes(topic))
       || terms.some((term) => (record.item.title + " " + (record.item.excerpt ?? "")).toLowerCase().includes(term))

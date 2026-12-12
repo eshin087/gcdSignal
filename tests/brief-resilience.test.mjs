@@ -40,9 +40,7 @@ test("neither Brief phase requests opt-in Bluesky while other coverage still loa
     const start = requestedSources.length;
     const { body } = await GET({ nextUrl: new URL(`https://signal.example/api/brief?category=trending&phase=${phase}&window=24`) });
     const sources = requestedSources.slice(start);
-    assert.ok(sources.includes("rss") && sources.includes("hackernews"), "primary reporting still loads");
-    if (phase === "all") assert.ok(sources.includes("reddit") && sources.includes("youtube") && sources.includes("papers"), "additional coverage still loads");
-    assert.ok(!sources.includes("bluesky"), `${phase} Brief must not request Bluesky`);
+    assert.deepEqual(sources, phase === "all" ? ["rss", "hackernews", "youtube", "papers"] : ["rss", "hackernews"]);
     assert.ok(!body.health.details.some((detail) => detail.id === "bluesky"), "disabled Bluesky cannot report a default coverage error");
     assert.ok(body.top10.some((story) => story.url === news.url));
   }

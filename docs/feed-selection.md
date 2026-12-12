@@ -6,7 +6,7 @@ The default experience is a broad AI **Brief**; Builder is an optional filter.
 
 ## Selection: relevance and topic are separate
 
-1. Adapters request category-specific communities, searches, channels and RSS
+1. Adapters request category-specific searches, channels and RSS
    sources. A story absent from those candidate pools cannot be recovered by
    later ranking. The “All AI” category retains the internal identifier
    "trending" for API and stored-preference compatibility. Hacker News does
@@ -57,8 +57,7 @@ known publication time and revive yesterday's unchanged story in the 24-hour lis
 Primary announcements and research papers can qualify without votes. Otherwise,
 a story needs substantive reporting evidence; popularity alone cannot admit
 an opinion or sponsored headline. The fixed source roster includes news/RSS,
-Hacker News, Reddit, YouTube and Papers; the Brief is not simply the
-visible Deck columns combined.
+Hacker News, YouTube and Papers. Deck visibility does not affect this roster.
 Bluesky is an optional Deck source and is not requested for the Brief.
 
 Ranking favors primary sources, bounded reporting breadth and freshness.
@@ -72,7 +71,7 @@ stories are available. That pass never merges stories or their read state.
 Quiet windows may contain fewer than ten stories.
 
 The main Brief is not reranked by followed topics or company terms. Following
-adds a separate section using recently collected items. “Since your last visit”
+adds a separate section using recently collected items. “Since last visit”
 uses local first-seen/read state: “new to you” does not necessarily mean first
 published during this visit.
 
@@ -83,11 +82,11 @@ published during this visit.
   On Hugging Face only blog and paper pages qualify: anyone can upload a model,
   dataset or demo there, so such a link is neither primary nor reporting.
 - A **reporting publisher** is the article's domain (or a recognized official
-  video channel). The same article linked by RSS, Reddit and Hacker News counts
+  video channel). The same article linked by RSS and Hacker News counts
   as one reporting origin.
-- A **discussion platform** records circulation on services such as Reddit,
-  Hacker News or YouTube. It is counted separately and does not add independent
-  reporting weight. Reddit's own image and video hosts are not outside sources.
+- A **discussion platform** records circulation on services such as Hacker
+  News or YouTube. It is counted separately and does not add independent
+  reporting weight.
 - An **aggregator** (Techmeme) curates other publishers' articles. Each item is
   credited to the article it links; when a publisher's own feed already
   supplied that article, the aggregator's copy is dropped.
@@ -98,7 +97,7 @@ the actual coverage, and excerpts remain publisher-provided text.
 
 A Brief card states this evidence on one line under its excerpt: where the
 headline leads, who wrote the excerpt, the number of reporting publishers when
-there is more than one, the largest Hacker News or Reddit vote total, and the
+there is more than one, the highest Hacker News point total, and the
 comment total. The headline member is chosen for its link, so when it carries
 no publisher text the card shows another member's summary from a publisher's
 own feed and names that feed. A poster's remark is used only when no publisher
@@ -115,9 +114,7 @@ Deck sorting remains available for deeper browsing:
 
 - **Signal:** 45% freshness, 30% engagement percentile within each source and
   25% followed-topic match. Equal metric values share a rank; missing engagement
-  is neutral. There is no Builder bonus. When Reddit serves only its public
-  feed, which has no vote or comment counts, a post's position in Reddit's own
-  top-of-day order stands in for engagement; no number is invented or shown.
+  is neutral. There is no Builder bonus. Missing counts stay blank.
 - **New:** publication time.
 - **Hot:** the adapter's existing ordering.
 - **Top / Discussed:** available score/comment values; missing metrics follow
@@ -130,7 +127,8 @@ engagement series, so Signal does not claim trending velocity or acceleration.
 
 Story grouping uses canonical article URLs and conservative recent-headline
 overlap. Tracking parameters are removed while article/video identity
-parameters remain. Integer/decimal model-version conflicts, different named
+parameters remain. Version comparison accepts typographic hyphens without
+changing stored story IDs. Integer/decimal model-version conflicts, different named
 companies and incompatible event types reduce false merges; representative-only
 comparison avoids transitive chains. Similar coverage can still split or merge
 incorrectly.
@@ -158,11 +156,6 @@ more than a week after publication keeps its original date. All AI columns show
 the last 72 hours; because papers arrive in weekday batches, the Papers column
 keeps its newest batch over weekends and holidays, for at most seven days.
 
-Reddit's public feed still links the article behind a link post, so such a post
-can join its story across sources. A contributor that is available but limited,
-such as Reddit without counts, reports that in its coverage details and in a
-note on its Deck column rather than as a failure.
-
 Responses include retrieval time, aggregate source health and available
 publisher/channel details. Health distinguishes successful, failed and stale
 contributors; a fresh response envelope does not imply complete coverage or a
@@ -172,7 +165,9 @@ is unavailable.
 Browser response caching is shared between views: up to 24 entries, a
 five-minute fresh interval, 24-hour lifetime and bounded localStorage payload.
 Server loaders use canonical keys, bounded five-minute caches and concurrent
-request deduplication. Public manual refresh does not provide an unrestricted
+request deduplication. For responses containing stale contributors, the
+browser, server and CDN allow a recheck after one minute so refreshed
+publisher data can reach readers sooner. Public manual refresh does not provide an unrestricted
 upstream-cache bypass. CDN and source caches can also affect observed freshness.
 
 Last-good server responses are warm-instance memory, not durable storage. The
@@ -235,7 +230,7 @@ gates, sponsor and ambiguous-name rejection, unbiased Signal ranking,
 reporting-versus-platform counts, substantive Brief eligibility, 24/72-hour
 windows, repost age, release identity, library import/retention and security
 helpers. The coverage-gaps suite covers the Hacker News pool, publisher-default
-labels, Reddit's public feed, paper dating and the news roster.
+labels, paper dating and the news roster.
 
 Optional node tests/library-browser.mjs exercises real IndexedDB with an
 isolated browser origin. node tests/browser-smoke.mjs runs fixture-based UI

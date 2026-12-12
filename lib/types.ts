@@ -1,5 +1,4 @@
-export type SourceId =
-  | "reddit"
+export type LiveSourceId =
   | "fourchan"
   | "bluesky"
   | "hackernews"
@@ -7,6 +6,9 @@ export type SourceId =
   | "youtube"
   | "github"
   | "papers";
+
+/** A saved Library item can outlive its feed. */
+export type SourceId = LiveSourceId | "reddit";
 
 export type CategoryId =
   | "trending"
@@ -39,9 +41,9 @@ export interface FeedItem {
   title: string;
   /** Absolute https URL only. */
   thumbnail?: string;
-  /** Discussion permalink (reddit comments, HN item, bsky post, 4chan thread, article). */
+  /** Discussion permalink (HN item, bsky post, 4chan thread, article). */
   url: string;
-  /** Outbound article link when distinct from the discussion (reddit link posts, HN story URL). */
+  /** Outbound article link when distinct from the discussion (HN story URL). */
   externalUrl?: string;
   score?: number;
   comments?: number;
@@ -53,7 +55,7 @@ export interface FeedItem {
   timestamp: string;
   /** Plain text, truncated. */
   excerpt?: string;
-  /** e.g. "r/LocalLLaMA", "/g/", "The Verge", "#ai" */
+  /** e.g. "/g/", "The Verge", "#ai" */
   sourceMeta?: string;
   /** Estimated article reading time — only set when full content was available. */
   readMinutes?: number;
@@ -81,7 +83,7 @@ export interface FeedHealth {
 export interface FeedResponse {
   schemaVersion?: 2;
   health?: FeedHealth;
-  source: SourceId;
+  source: LiveSourceId;
   items: FeedItem[];
   fetchedAt: string;
   /** True for an older client cache or a last-good result after a failed fetch. */
@@ -93,7 +95,7 @@ export interface FeedResponse {
 
 export interface CustomFeed {
   id: string; // `custom:<ts36>`
-  source: SourceId;
+  source: LiveSourceId;
   label: string;
   /** Spread into the query string — always explicit, so custom feeds are category-independent. */
   params: Record<string, string>;
@@ -122,7 +124,7 @@ export interface Prefs {
 /** A feed rendered on the dashboard (built-in or custom). */
 export interface VisibleFeed {
   id: string;
-  source: SourceId;
+  source: LiveSourceId;
   label: string;
   params?: Record<string, string>;
   isCustom: boolean;

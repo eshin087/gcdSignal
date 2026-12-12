@@ -6,7 +6,7 @@ import { trendingFloor } from "@/lib/recency";
 import { applyRelevance } from "@/lib/relevance";
 import { isSourceId, loadSource } from "@/lib/sources";
 import { canonicalKey, sharedServerLoad } from "@/lib/server-cache";
-import { healthDetail, sourceHealth, summarizeHealth } from "@/lib/source-health";
+import { feedCacheMs, hasStaleSources, healthDetail, sourceHealth, summarizeHealth } from "@/lib/source-health";
 import type { FeedResponse } from "@/lib/types";
 
 const CACHE_FRESH = "public, max-age=60, s-maxage=300, stale-while-revalidate=300";
@@ -54,7 +54,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ source: str
       return { schemaVersion: 2, source, items: [], fetchedAt: new Date().toISOString(),
         health: summarizeHealth([healthDetail(source, "error")]), error: "Source temporarily unavailable. Try again later." };
     }
-  }).catch((): FeedResponse => ({ schemaVersion: 2, source, items: [], fetchedAt: new Date().toISOString(),
+  }, feedCacheMs).catch((): FeedResponse => ({ schemaVersion: 2, source, items: [], fetchedAt: new Date().toISOString(),
     health: summarizeHealth([healthDetail(source, "error")]), error: "Feed service is busy. Try again later." }));
-  return NextResponse.json(body, { headers: { "Cache-Control": body.stale || body.error ? CACHE_STALE : CACHE_FRESH } });
+  return NextResponse.json(body, { headers: { "Cache-Control": body.stale || body.error || hasStaleSources(body.health) ? CACHE_STALE : CACHE_FRESH } });
 }

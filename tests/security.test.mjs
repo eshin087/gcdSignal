@@ -174,7 +174,7 @@ test("feed query normalization drops bypass parameters and rejects prototype cat
   assert.deepEqual(bust.params, base.params);
   assert.throws(() => parseFeedRequest("rss", new URLSearchParams("category=constructor")));
   assert.throws(() => parseFeedRequest("rss", new URLSearchParams("category=trending&category=research")));
-  assert.equal(parseFeedRequest("reddit", new URLSearchParams("sub=OpenAI")).canonicalQuery, "category=trending&sub=openai");
+  assert.equal(parseFeedRequest("github", new URLSearchParams("q=OpenAI++tools")).canonicalQuery, "category=trending&q=OpenAI+tools");
 });
 
 test("server cache coalesces simultaneous normalized loads and reuses success for five minutes", async () => {

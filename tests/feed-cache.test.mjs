@@ -49,6 +49,20 @@ test("cache is bounded and expires stale responses", async (t) => {
   assert.equal(cachedFeed("/api/feeds/rss?test=25"), null);
 });
 test("cache keys normalize custom params and separate categories", () => {
-  assert.equal(feedUrl("reddit", "trending", { b: "2", a: "1" }), feedUrl("reddit", "trending", { a: "1", b: "2" }));
+  assert.equal(feedUrl("github", "trending", { b: "2", a: "1" }), feedUrl("github", "trending", { a: "1", b: "2" }));
   assert.notEqual(feedUrl("rss", "security"), feedUrl("rss", "research"));
+});
+
+test("restoring old browser caches skips retired posts and coverage without losing other feeds", (t) => {
+  const rows = [
+    ["/api/feeds/reddit", { source: "reddit", items: [{ id: "old" }] }],
+    ["/api/brief?phase=all", { top10: [{ sources: ["rss", "reddit"] }] }],
+    ["/api/brief?phase=all&window=72", { top10: [], health: { details: [{ id: "Reddit AI", status: "error" }] } }],
+    ["/api/feeds/rss?category=research", { source: "rss", items: [{ id: "keep" }] }],
+  ].map(([url, data]) => [url, { at: Date.now(), data }]);
+  globalThis.window = {};
+  globalThis.localStorage = { getItem: () => JSON.stringify(rows) };
+  t.after(() => { delete globalThis.window; delete globalThis.localStorage; });
+  for (const [url] of rows.slice(0, 3)) assert.equal(cachedFeed(url), null);
+  assert.equal(cachedFeed(rows[3][0]).items[0].id, "keep");
 });

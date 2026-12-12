@@ -163,6 +163,8 @@ try {
     }
   }
   await page.setViewportSize({ width: 390, height: 844 });
+  // Both columns fit on desktop. Select X on the phone before opening a post.
+  await page.getByRole("button", { name: "Jump to X column", exact: true }).click();
   const previewButton = release.getByRole("button", { name: "Load post from X", exact: true });
   await previewButton.click();
   const dialog = page.getByRole("dialog", { name: "X post preview", exact: true });

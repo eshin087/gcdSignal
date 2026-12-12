@@ -15,7 +15,7 @@ const external = [];
 let generation = 0;
 const hidden = ["top10", "github", "papers", "fourchan", "bluesky"];
 const now = () => new Date().toISOString();
-const health = (all = false) => ({ total: all ? 5 : 2, succeeded: all ? 4 : 2, failed: all ? 1 : 0, degraded: all, details: [
+const health = (all = false) => ({ total: all ? 4 : 2, succeeded: all ? 3 : 2, failed: all ? 1 : 0, degraded: all, details: [
   { id: "Primary newsroom", status: "ok", checkedAt: now(), lastSuccessAt: now() },
   ...(all ? [{ id: "YouTube", status: "error", checkedAt: now(), message: "QA upstream unavailable" }] : []),
 ] });
@@ -26,7 +26,7 @@ function storyItem(source, i, category = "trending", gen = generation) {
     title: `${topic}: QA budget-${gen}-${i} independent reporting`,
     url: `https://${source}.example/news/${gen}/${i}`,
     timestamp: new Date(Date.now() - i * 1800000).toISOString(),
-    author: "qa-author", sourceMeta: source === "reddit" ? "r/LocalLLaMA" : `QA ${source}`,
+    author: "qa-author", sourceMeta: `QA ${source}`,
     excerpt: `Independent reporting about an AI company's ${category === "research" ? "research study and evaluation" : category === "security" ? "safety regulation and privacy" : "compute contract and investment"}. This attributed excerpt is deliberately not a developer tutorial.`,
     curation: { kind: category === "research" ? "Research" : category === "security" ? "Security" : "News", topics: [category === "trending" ? "industry" : category], reasons: ["Recent reporting"], builder: false, substantive: true },
   };
@@ -212,6 +212,10 @@ try {
   assert.ok(requests.some((request) => new URL(request).pathname === "/api/feeds/x-discovery"), "the default homepage automatically requests X discoveries");
   assert.equal(await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Brief", exact: true }).getAttribute("aria-current"), "page");
   assert.equal(await page.locator("main article").count(), 10, "all ten non-builder news stories remain visible by default");
+  const lead = page.locator('main article[data-lead="true"] img');
+  await lead.evaluate((image) => image.decode());
+  assert.ok((await lead.getAttribute("src")).startsWith("/illustrations/"));
+  assert.equal(await lead.getAttribute("alt"), "", "illustrations do not masquerade as reporting");
   await page.getByText("Partial coverage", { exact: true }).waitFor();
   await page.locator(".coverage-panel summary").click();
   await page.getByText("QA upstream unavailable", { exact: true }).waitFor();
@@ -305,6 +309,8 @@ try {
     assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Settings", "closing Settings returns focus to its gear");
   }
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))));
+  assert.equal(await page.locator(".home-columns").evaluate((rail) => rail.scrollLeft), 0, "desktop to phone resize keeps the Brief in view");
   await page.waitForFunction(() => {
     const container = document.querySelector(".home-columns");
     const briefVisible = container.scrollLeft < container.clientWidth / 2;
@@ -316,7 +322,7 @@ try {
   assert.equal(await page.getByRole("button", { name: "Jump to X column", exact: true }).getAttribute("aria-pressed"), "false", "jumping after resize highlights the visible Brief column");
   await page.screenshot({ path: join(tmpdir(), "gcdsignal-mobile-qa.png") });
   const firstHeadlineY = (await page.locator("main article h2").first().boundingBox()).y;
-  assert.ok(firstHeadlineY < 500, `first mobile headline is above the 500px mark (actual ${firstHeadlineY})`);
+  assert.ok(firstHeadlineY < 300, `first mobile headline is above the 300px mark (actual ${firstHeadlineY})`);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.screenshot({ path: join(tmpdir(), "gcdsignal-desktop-qa.png") });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -365,6 +371,10 @@ try {
   await page.getByRole("dialog").waitFor({ state: "detached" });
   assert.equal(await page.evaluate(() => document.activeElement.getAttribute("aria-label")), "Settings");
   const reopened = await settings(page, true);
+  await reopened.getByRole("button", { name: "Compact", exact: true }).click();
+  await lead.waitFor({ state: "detached" });
+  await reopened.getByRole("button", { name: "Comfortable", exact: true }).click();
+  await lead.waitFor();
   assert.equal(await reopened.getByRole("combobox", { name: "Auto-refresh", exact: true }).inputValue(), "0");
   assert.equal(await reopened.getByRole("combobox", { name: "Deck sorting", exact: true }).inputValue(), "new");
   await settings(page, false);
@@ -383,9 +393,20 @@ try {
   await page.getByRole("searchbox", { name: "Search your collection", exact: true }).first().fill("budget-0-0");
   const library = page.getByRole("region", { name: "Research library", exact: true });
   await library.getByRole("heading", { name: "Your research library", exact: true }).waitFor();
+  await library.getByText("Backups", { exact: true }).click();
+  await library.getByRole("button", { name: "Export backup" }).waitFor();
+  await library.getByText("Backups", { exact: true }).click();
+  await library.getByText("More filters", { exact: true }).click();
+  await library.getByRole("combobox", { name: "Source", exact: true }).selectOption("rss");
+  await library.getByText("More filters · AI News", { exact: true }).click();
   await library.getByLabel("Saved", { exact: true }).check();
   const savedArticle = library.locator("article").first();
   await savedArticle.getByRole("button", { name: "Unsave", exact: true }).waitFor();
+  const libraryType = await savedArticle.locator("h2").evaluate((heading) => {
+    const style = getComputedStyle(heading);
+    return [style.fontFamily === getComputedStyle(document.body).fontFamily, style.fontWeight, style.fontSize];
+  });
+  assert.deepEqual(libraryType, [true, "600", "18px"], "Library retains the original sans-serif headline at Medium");
   await savedArticle.locator("summary").click();
   await savedArticle.getByLabel("Collection", { exact: true }).fill("Work AI");
   await savedArticle.getByLabel("Personal note", { exact: true }).fill("Review this budget for the planning meeting");
@@ -454,15 +475,15 @@ try {
   await restoreStyle.getByRole("button", { name: originalDark ? "Switch to dark mode" : "Switch to light mode", exact: true }).click();
   await settings(page, false);
   await page.setViewportSize({ width: 390, height: 844 });
-  const redditFocus = page.getByRole("button", { name: "Focus Reddit", exact: true });
-  await redditFocus.waitFor();
-  await page.locator('[data-feed-id="reddit"] article').first().waitFor();
-  await redditFocus.scrollIntoViewIfNeeded();
-  const redditScroll = page.locator('[data-feed-id="reddit"] .feed-scroll');
-  await redditScroll.evaluate((element) => { element.scrollTop = 260; });
-  const redditTop = await redditScroll.evaluate((element) => element.scrollTop);
+  const rssFocus = page.getByRole("button", { name: "Focus AI News", exact: true });
+  await rssFocus.waitFor();
+  await page.locator('[data-feed-id="rss"] article').first().waitFor();
+  await rssFocus.scrollIntoViewIfNeeded();
+  const rssScroll = page.locator('[data-feed-id="rss"] .feed-scroll');
+  await rssScroll.evaluate((element) => { element.scrollTop = 260; });
+  const rssTop = await rssScroll.evaluate((element) => element.scrollTop);
   const deckLeft = await page.locator(".deck-scroll").evaluate((element) => element.scrollLeft);
-  await redditFocus.click();
+  await rssFocus.click();
   const deckExitFocus = page.getByRole("button", { name: "Exit focus", exact: true });
   await deckExitFocus.waitFor();
   await page.locator(".reader-header").waitFor({ state: "hidden" });
@@ -470,17 +491,17 @@ try {
   assert.equal(await deckExitFocus.count(), 1, "Deck focus exposes one Exit focus control");
   assert.equal(await deckExitFocus.evaluate((element) => element === document.activeElement), true, "Deck focus moves keyboard focus to its exit control");
   assert.equal(await page.locator("[data-feed-id]:visible").count(), 1);
-  await redditScroll.evaluate((element) => { element.scrollTop += 180; });
-  const focusedRedditTop = await redditScroll.evaluate((element) => element.scrollTop);
-  assert.ok(focusedRedditTop > redditTop, "the focused column remains independently scrollable");
+  await rssScroll.evaluate((element) => { element.scrollTop += 180; });
+  const focusedRssTop = await rssScroll.evaluate((element) => element.scrollTop);
+  assert.ok(focusedRssTop > rssTop, "the focused column remains independently scrollable");
   await page.keyboard.press("Escape");
-  await redditFocus.waitFor();
+  await rssFocus.waitFor();
   await page.locator(".reader-header").waitFor({ state: "visible" });
   await page.getByRole("contentinfo", { name: "Deck status", exact: true }).waitFor({ state: "visible" });
-  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Focus Reddit");
-  assert.equal(await redditFocus.evaluate((element) => element === document.activeElement), true, "Escape restores focus to the Deck entry control");
+  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Focus AI News");
+  assert.equal(await rssFocus.evaluate((element) => element === document.activeElement), true, "Escape restores focus to the Deck entry control");
   assert.ok(Math.abs(await page.locator(".deck-scroll").evaluate((element) => element.scrollLeft) - deckLeft) <= 1, "focus exit restores deck position");
-  assert.ok(Math.abs(await redditScroll.evaluate((element) => element.scrollTop) - focusedRedditTop) <= 1, "focus exit preserves the column reading position");
+  assert.ok(Math.abs(await rssScroll.evaluate((element) => element.scrollTop) - focusedRssTop) <= 1, "focus exit preserves the column reading position");
   const xFocus = page.getByRole("button", { name: "Focus AI on X", exact: true });
   await xFocus.click();
   assert.deepEqual(await page.locator("[data-feed-id]:visible").evaluateAll((elements) => elements.map((element) => element.dataset.feedId)), ["x-discovery"], "Deck focus isolates the X column");
@@ -568,7 +589,10 @@ try {
     assert.equal(await migratedSettings.getByRole("checkbox", { name: "Show Bluesky", exact: true }).isChecked(), false, `v${version} disables Bluesky`);
     assert.equal(await migration.page.locator("html").getAttribute("data-text"), "lg", "migration preserves display preference");
     await settings(migration.page, false);
-    if (version === 6) await migration.page.locator("main article").nth(9).waitFor();
+    if (version === 6) {
+      await migration.page.locator("main article").nth(9).waitFor();
+      assert.equal(await migration.page.locator("main .story-art").count(), 0, "compact Brief skips artwork");
+    }
     else await migration.page.getByText("Builder filter is on.", { exact: false }).waitFor();
     await migration.context.close();
   }
@@ -592,6 +616,27 @@ try {
   assert.notEqual(await held.page.locator("main article").first().getAttribute("data-item-key"), before, "new coverage applies only when requested");
   assert.equal(await scroll.evaluate((element) => element.scrollTop), 0);
   await held.context.close();
+
+  const legacy = await setup({ v: 10, view: "deck", hidden, refreshMs: 0,
+    order: ["reddit", "custom:r1", "rss", "x-discovery"],
+    custom: [{ id: "custom:r1", source: "reddit", label: "Old community", params: { sub: "OpenAI" } }] });
+  await legacy.page.goto(appUrl + "/deck?cat=trending");
+  await legacy.page.locator('[data-feed-id="rss"] article').first().waitFor();
+  assert.equal(await legacy.page.locator("[data-feed-id]").first().getAttribute("data-feed-id"), "rss");
+  assert.equal(await legacy.page.locator('[data-feed-id="reddit"], [data-feed-id="custom:r1"]').count(), 0);
+  const deckTabs = legacy.page.getByRole("group", { name: "Deck sources" });
+  for (const name of ["AI on X", "AI News"]) {
+    await deckTabs.getByRole("button", { name, exact: true }).click();
+    await deckTabs.getByRole("button", { name, pressed: true }).waitFor();
+  }
+  const legacySettings = await settings(legacy.page, true);
+  assert.equal(await legacySettings.getByRole("checkbox", { name: /Reddit|Old community/ }).count(), 0);
+  await legacySettings.getByRole("button", { name: "Add feed", exact: true }).click();
+  const type = legacy.page.getByRole("dialog", { name: "Add feed" }).locator("select");
+  assert.equal(await type.inputValue(), "rss");
+  assert.equal(await type.locator('option[value="reddit"]').count(), 0);
+  assert.ok(!requests.some((request) => new URL(request).pathname === "/api/feeds/reddit"), "no retired feed requests");
+  await legacy.context.close();
 
   // Views and categories are URL-addressable: bare visits honor stored prefs, links update the URL, back/forward replay exactly what each entry showed.
   const base = appUrl.replace(/\/$/, "");
@@ -637,7 +682,7 @@ try {
   assert.equal(await routedTabs.getByRole("link", { name: "Research", exact: true }).getAttribute("aria-current"), "page", "an unknown ?cat falls back to the stored category");
   await routed.context.close();
   assert.deepEqual(errors, [], "no client runtime errors");
-  console.log("PASS: Brief/Broad and X home-column defaults, opt-in Bluesky, preference migrations, collapsed story Details, coverage, window/category requests, explicit read/save, library search/notes/reload, 320–1440px layouts, mobile column jumps, desktop side-by-side columns, matching X/RSS column and row styles, light/dark themes, all text scales plus 125–200% browser-zoom-equivalent layout reflow, X hide/show/reload, one-click Settings gear/drawer, touch targets, settings controls/focus, home/deck focus exit and restoration, X consent/retry/fallback/reload, held refresh, URL routes for views and categories with back/forward.");
+  console.log("PASS: Brief/Broad and X home-column defaults, opt-in Bluesky, retired source removal, preference migrations, collapsed story Details, coverage, window/category requests, explicit read/save, library search/notes/reload, 320–1440px layouts, mobile column jumps, desktop side-by-side columns, matching X/RSS column and row styles, light/dark themes, all text scales plus 125–200% browser-zoom-equivalent layout reflow, X hide/show/reload, one-click Settings gear/drawer, touch targets, settings controls/focus, home/deck focus exit and restoration, X consent/retry/fallback/reload, held refresh, URL routes for views and categories with back/forward.");
   console.log("Screenshots: " + join(tmpdir(), "gcdsignal-mobile-qa.png") + " and " + join(tmpdir(), "gcdsignal-desktop-qa.png"));
   console.log("Settings and X screenshots: " + ["settings-mobile", "settings-desktop", "x-mobile", "x-desktop"].map((name) => join(tmpdir(), `gcdsignal-${name}-qa.png`)).join(", "));
 } finally { await browser.close(); }

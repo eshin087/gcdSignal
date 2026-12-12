@@ -17,7 +17,7 @@ export function canonicalUrl(value: string): string {
 }
 
 const socialHosts = new Set(["reddit.com", "old.reddit.com", "redd.it", "i.redd.it", "v.redd.it", "news.ycombinator.com", "bsky.app", "x.com", "twitter.com", "youtube.com", "youtu.be", "4chan.org"]);
-const socialSources = new Set<SourceId>(["reddit", "hackernews", "bluesky", "youtube", "fourchan"]);
+const socialSources = new Set<SourceId>(["hackernews", "bluesky", "youtube", "fourchan"]);
 const hostname = (value: string) => {
   try { return new URL(value).hostname.replace(/^www\./, "").toLowerCase(); } catch { return null; }
 };
@@ -110,7 +110,10 @@ export function sameEvent(a: FeedItem, b: FeedItem): boolean {
   const au = canonicalUrl(a.externalUrl ?? a.url), bu = canonicalUrl(b.externalUrl ?? b.url);
   // Contradictory integer/decimal model versions must not collapse, even if an
   // evergreen changelog reuses its URL.
-  const av = versions(a.title), bv = versions(b.title);
+  // Publishers often typeset GPT-6.3 with a nonbreaking hyphen. Normalize
+  // for comparison only, leaving the stored identity of release indexes alone.
+  const av = versions(a.title.replace(/[\u2010-\u2014]/g, "-"));
+  const bv = versions(b.title.replace(/[\u2010-\u2014]/g, "-"));
   if (av.length && bv.length && !av.some((v) => bv.includes(v))) return false;
   try { const u = new URL(au); if (au === bu && (u.pathname !== "/" || u.search)) return true; } catch { /* title comparison below */ }
   const aAt = Date.parse(a.timestamp), bAt = Date.parse(b.timestamp);
