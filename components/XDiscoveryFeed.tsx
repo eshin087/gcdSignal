@@ -1,5 +1,7 @@
 "use client";
 
+import styles from "./Deck.module.css";
+import { columnViewport } from "./column-shell";
 import { useEffect, useRef, useState } from "react";
 import { timeAgo } from "@/lib/fetch-helpers";
 import { parseXLink } from "@/lib/x-links";
@@ -82,6 +84,8 @@ function PostPreview({ post, onClose }: { post: XDiscoveryPost; onClose: () => v
   </dialog>;
 }
 
+const PAGE = 8;
+
 export default function XDiscoveryFeed({ refreshKey, savedUrls, ready, onSave, onLoadingChange }: {
   refreshKey: number; savedUrls: string[]; ready: boolean; onSave: (url: string) => boolean; onLoadingChange: (loading: boolean) => void;
 }) {
@@ -93,7 +97,7 @@ export default function XDiscoveryFeed({ refreshKey, savedUrls, ready, onSave, o
   const [sort, setSort] = useState("popular");
   const [query, setQuery] = useState("");
   const [filterOpen, setFilterOpen] = useState(false);
-  const [limit, setLimit] = useState(20);
+  const [limit, setLimit] = useState(PAGE);
   const [viewTime, setViewTime] = useState(Date.now);
   const [notice, setNotice] = useState("");
   const [preview, setPreview] = useState<XDiscoveryPost | null>(null);
@@ -166,7 +170,7 @@ export default function XDiscoveryFeed({ refreshKey, savedUrls, ready, onSave, o
     {filterOpen && <div id="x-discovery-filter" className="space-y-3 border-b border-black/[0.06] bg-black/[0.02] p-3 dark:border-white/[0.06] dark:bg-white/[0.02]">
       <div className="grid grid-cols-2 gap-3">
         <label className="text-[length:var(--fs-ui-sm)] font-medium text-zinc-600 dark:text-zinc-400">Shared within
-          <select className="reader-input mt-1 block min-h-11 w-full" value={windowHours} onChange={(event) => { setWindowHours(Number(event.target.value)); setViewTime(Date.now()); setLimit(20); }}>
+          <select className="reader-input mt-1 block min-h-11 w-full" value={windowHours} onChange={(event) => { setWindowHours(Number(event.target.value)); setViewTime(Date.now()); setLimit(PAGE); }}>
             <option value={24}>24 hours</option><option value={72}>3 days</option><option value={168}>7 days</option>
           </select>
         </label>
@@ -177,11 +181,12 @@ export default function XDiscoveryFeed({ refreshKey, savedUrls, ready, onSave, o
         </label>
       </div>
       <label className="block text-[length:var(--fs-ui-sm)] font-medium text-zinc-600 dark:text-zinc-400">Filter discoveries
-        <input type="search" className="reader-input mt-1 block min-h-11 w-full" placeholder="Company, topic, or author" value={query} onChange={(event) => { setQuery(event.target.value); setLimit(20); }} />
+        <input type="search" className="reader-input mt-1 block min-h-11 w-full" placeholder="Company, topic, or author" value={query} onChange={(event) => { setQuery(event.target.value); setLimit(PAGE); }} />
       </label>
     </div>}
-    {pending && <div className="pointer-events-none sticky top-2 z-10 flex justify-center"><button className="pointer-events-auto min-h-11 rounded-full bg-teal-700 px-3 text-[length:var(--fs-ui-sm)] font-semibold text-white shadow-md transition-colors hover:bg-teal-600 dark:bg-teal-400 dark:text-teal-950 dark:hover:bg-teal-300" onClick={() => {
-      displayed.current = pending; setData(pending); setPending(null); setViewTime(Date.now()); setLimit(20);
+    {pending && <div className="pointer-events-none sticky top-16 z-10 flex justify-center"><button className="pointer-events-auto min-h-11 rounded-full bg-teal-700 px-3 text-[length:var(--fs-ui-sm)] font-semibold text-white shadow-md transition-colors hover:bg-teal-600 dark:bg-teal-400 dark:text-teal-950 dark:hover:bg-teal-300" onClick={(event) => {
+      columnViewport(event.currentTarget)?.scrollTo({ top: 0, behavior: "instant" });
+      displayed.current = pending; setData(pending); setPending(null); setViewTime(Date.now()); setLimit(PAGE);
     }}>Show updated discoveries</button></div>}
     {(problem || data?.health.degraded || data?.stale) && <p role="status" className="border-b border-amber-500/20 bg-amber-500/[0.07] px-3 py-2 text-[length:var(--fs-ui-sm)] leading-relaxed text-amber-800 dark:text-amber-300">{problem || "Partial or delayed coverage."}{data?.items.length ? " Showing available discoveries; check source coverage for details." : " Your saved sources are still available."}</p>}
     {!data && loading && <p role="status" className="py-12 text-center text-sm text-zinc-600 dark:text-zinc-400">Finding AI posts from public sources…</p>}
@@ -195,7 +200,7 @@ export default function XDiscoveryFeed({ refreshKey, savedUrls, ready, onSave, o
         return <XDiscoveryCard key={post.id} post={post} saved={saved} ready={ready} onPreview={() => setPreview(post)} onSave={() => setNotice(onSave(post.url) ? "Post added to Saved sources." : "Your 50 saved-link slots are full. Remove a saved source to make room.")} />;
       })}
     </div>
-    {filtered.length > limit && <button className="min-h-11 w-full px-3 text-[length:var(--fs-ui-sm)] font-medium text-teal-700 hover:bg-teal-700/10 dark:text-teal-300" onClick={() => setLimit((value) => value + 20)}>Show more discoveries</button>}
+    {filtered.length > limit && <button className={styles.more} onClick={() => setLimit((value) => value + PAGE)}>Show more discoveries</button>}
     <p role="status" className={notice ? "p-3 text-[length:var(--fs-ui-sm)] text-teal-700 dark:text-teal-300" : "sr-only"}>{notice}</p>
     {preview && <PostPreview key={preview.id} post={preview} onClose={() => setPreview(null)} />}
   </section>;

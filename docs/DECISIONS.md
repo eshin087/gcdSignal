@@ -1,6 +1,6 @@
 # Product and operating decisions
 
-These are accepted choices from project work, updated 2026-12-11.
+These are accepted choices from project work, updated 2026-12-12.
 [STATUS.md](STATUS.md) records which implementation has shipped.
 A later explicit user decision can supersede an entry.
 
@@ -18,6 +18,8 @@ A later explicit user decision can supersede an entry.
 | D10 | Keep public docs sanitized and local operator details private. | Public notes support contributors without exposing credentials, personal data or account-specific configuration. |
 | D11 | No public newsletter, paid summarization, web-wide crawler or browser extension in this release. | The reader uses attributed excerpts and transparent selection. Removal of newsletter code did not authorize deleting external subscriber records. |
 | D12 | Remove Reddit as a live source. | The hosted preview could not load posts reliably. This supersedes the cached community fallback. Remove built-in and custom columns and Brief participation while preserving Library records and imports. See PR #25. |
+| D13 | Use Folio in black and amber with a visible light/dark switch. | Use feed images automatically and keep a fallback for stories without media. Security cards use red regardless of position. Headlines go directly to originals. |
+| D14 | Brief and Library scroll as pages. Deck fits the window and each source scrolls independently. | Keep headings visible. Show one to three sources at a time with a source picker for the rest. AI on X stays in Deck. |
 
 ## Changing a decision
 

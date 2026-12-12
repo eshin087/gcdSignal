@@ -21,6 +21,53 @@ const timestamp = (hours = 0) => new Date(Date.now() - hours * 3600_000).toISOSt
 const rssItem = (title, id, date) => `<item><title>${title}</title><link>https://example.com/${id}</link><guid>${id}</guid><pubDate>${date}</pubDate><description>AI news coverage</description></item>`;
 const rssFeed = (items) => `<rss version="2.0"><channel><title>Example</title>${items.join("")}</channel></rss>`;
 
+test("RSS selects a useful size from untyped publisher media and skips unrelated enclosures", async () => {
+  const date = timestamp();
+  const withMedia = (id, tags) => rssItem("AI preview " + id, id, date).replace("</item>", tags + "</item>");
+  xml = rssFeed([
+    withMedia("sizes", `<media:thumbnail url="https://cdn.example.com/small.jpg" width="140"/>
+      <media:content url="https://cdn.example.com/huge.jpg" width="4500"/>
+      <media:content url="https://cdn.example.com/medium.jpg" width="700"/>
+      <media:content url="https://cdn.example.com/large.jpg" width="1024"/>`),
+    withMedia("video", `<enclosure url="https://cdn.example.com/story.mp4" type="video/mp4"/>
+      <media:thumbnail url="https://cdn.example.com/px" width="1"/>
+      <media:thumbnail url="https://cdn.example.com/poster.jpg"/>`),
+    withMedia("enclosed", `<enclosure url="https://cdn.example.com/news.avif"/>`),
+  ]);
+  const items = await fetchRss({ url: "https://example.com/feed", keywords: [] });
+  assert.deepEqual(items.map((item) => item.thumbnail), [
+    "https://cdn.example.com/large.jpg", "https://cdn.example.com/poster.jpg", "https://cdn.example.com/news.avif",
+  ]);
+});
+
+test("RSS and Atom extract embedded public images without markup, trackers or insecure requests", async () => {
+  const date = timestamp();
+  const body = `<img src="data:image/png;base64,foo"><img src="javascript:alert(1)">
+    <img src="https://user:pass@blog.example.com/photo.jpg"><img src="https://127.0.0.1/photo.jpg">
+    <img src="https://cdn.example.com/react.gif" width=1><img src="https://cdn.example.com/pixel.gif">
+    <img src="https://cdn.example.com/ads/banner.jpg">
+    <img src="http://cdn.example.com/photo.jpg"><img src="https://cdn.example.com/photo.jpg?w=1">
+    <img class="wp-smiley" src="https://cdn.example.com/emoji.png">`;
+  xml = rssFeed([
+    rssItem("AI article", "hero", date).replace("</item>",
+      `<content:encoded><![CDATA[${body}<img data-src='/story.jpg?w=840&amp;h=470' src='/tiny.jpg'>]]></content:encoded></item>`),
+    rssItem("AI article", "no-image", date).replace("AI news coverage", `<![CDATA[${body}]]>`),
+    rssItem("AI article", "legacy", date).replace("AI news coverage", `<![CDATA[<IMG SRC="http://www.techmeme.com/261212/i10.jpg">]]>`),
+    rssItem("AI article", "responsive", date).replace("AI news coverage",
+      `<![CDATA[<img src="/full.jpg" width="3200" srcset="/sm.jpg 300w, /md.jpg 980w, /lg.jpg 2100w">]]>`),
+  ]);
+  const items = await fetchRss({ url: "https://example.com/feed", keywords: [] });
+  assert.deepEqual(items.map((item) => item.thumbnail), [
+    "https://example.com/story.jpg?w=840&h=470", undefined, "https://www.techmeme.com/261212/i10.jpg", "https://example.com/md.jpg",
+  ]);
+  xml = `<feed xmlns="http://www.w3.org/2005/Atom"><title>Example</title>
+    <entry><title>AI report</title><id>atom</id><link href="https://example.com/story"/><published>${timestamp()}</published>
+    <content type="html"><![CDATA[<img src="//cdn.example.com/lead.png">AI news]]></content></entry></feed>`;
+  const [atom] = await fetchRss({ url: "https://example.com/feed", keywords: [] });
+  assert.equal(atom.thumbnail, "https://cdn.example.com/lead.png");
+  assert.equal(atom.excerpt, "AI news");
+});
+
 test("structured Google-style RSS creators normalize to usable author strings", async () => {
   assert.equal(normalizeRssAuthor({ name: ["Four Flynn"], title: ["Vice President"], $: { xmlns: "ignored" } }), "Four Flynn");
   assert.equal(normalizeRssAuthor({ _: "Atom text" }), "Atom text");

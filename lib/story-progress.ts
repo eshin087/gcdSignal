@@ -41,7 +41,8 @@ export function visibleBriefStory(
     ...story, title: first.title, members: ordered, url: first.externalUrl ?? first.url,
     primaryUrl: primary ? primary.externalUrl ?? primary.url : undefined,
     discussUrl: allowed.find((item) => discussionPlatform(item) && (item.comments ?? 0) > 0)?.url,
-    thumbnail: first.thumbnail, sources: [...new Set(allowed.map((item) => item.source))],
+    thumbnail: ordered.find((item) => item.thumbnail)?.thumbnail,
+    sources: [...new Set(allowed.map((item) => item.source))],
     comments: allowed.reduce((sum, item) => sum + (item.comments ?? 0), 0) || undefined,
     publishers, platforms,
     reasons: [

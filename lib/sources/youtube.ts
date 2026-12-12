@@ -1,6 +1,7 @@
 import { fetchJson, fetchText, makeMatcher, truncate } from "../fetch-helpers";
 import { AI_TERMS } from "../categories";
 import type { FeedItem, SourceHealth } from "../types";
+import { thumbnailUrl } from "./images";
 import { attachHealth, healthDetail } from "../source-health";
 
 /**
@@ -154,9 +155,7 @@ async function searchApi(q: string, key: string, revalidate?: number): Promise<F
       source: "youtube" as const,
       title: v.snippet!.title as string,
       url: `https://www.youtube.com/watch?v=${v.id}`,
-      thumbnail: v.snippet?.thumbnails?.medium?.url?.startsWith("https://")
-        ? v.snippet.thumbnails.medium.url
-        : undefined,
+      thumbnail: thumbnailUrl(v.snippet?.thumbnails?.medium?.url),
       score: Number(v.statistics?.viewCount) || 0,
       comments: Number(v.statistics?.commentCount) || undefined,
       author: v.snippet?.channelTitle,

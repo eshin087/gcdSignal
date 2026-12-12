@@ -16,10 +16,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#faf9f6" },
-    { media: "(prefers-color-scheme: dark)", color: "#111614" },
-  ],
+  themeColor: "#000000",
 };
 
 export default function RootLayout({
@@ -30,14 +27,14 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`h-full w-full max-w-full overflow-clip ${geistSans.variable} antialiased`}
+      className={`${geistSans.variable} antialiased`}
       suppressHydrationWarning
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: TEXT_SCRIPT }} />
       </head>
-      <body className="h-dvh overflow-hidden flex flex-col font-sans text-zinc-800 dark:text-zinc-200">
+      <body className="min-h-dvh flex flex-col font-sans">
         {children}
         {process.env.VERCEL === "1" && <Analytics />}
       </body>

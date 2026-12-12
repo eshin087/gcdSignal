@@ -1,10 +1,13 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
+import { usePrefs } from "@/lib/use-prefs";
 import Link from "next/link";
 import { isPlainClick, viewHref } from "@/lib/routes";
 import type { CategoryId, ViewMode } from "@/lib/types";
 import CategoryTabs from "./CategoryTabs";
-import { BookmarkIcon, GearIcon, SearchIcon } from "./icons";
+import ThemeToggle from "./ThemeToggle";
+import { BookmarkIcon, ChevronDownIcon, GearIcon, SearchIcon } from "./icons";
 
 const DESTINATIONS: Array<{ view: ViewMode; label: string }> = [
   { view: "brief", label: "Brief" },
@@ -23,8 +26,28 @@ export default function Header({
   onOpenSettings: () => void; settingsOpen: boolean;
   onOpenQueue: () => void; queueOpen: boolean; queueCount: number;
 }) {
-  return <header className="reader-header relative z-30 w-full min-w-0 max-w-full shrink-0 overflow-hidden border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-[#111214]">
-    <div className="masthead mx-auto flex max-w-[1400px] items-center gap-x-1 px-2 py-1 sm:gap-x-4 sm:px-6 sm:py-2">
+  const [day, setDay] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const { prefs, setPrefs } = usePrefs();
+  useEffect(() => {
+    const stamp = () => setDay(new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }));
+    stamp();
+    const timer = setInterval(stamp, 60_000);
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.altKey || event.ctrlKey || event.metaKey ||
+        document.querySelector("dialog[open]") || (event.target as HTMLElement)?.closest?.("textarea,input,select,[contenteditable]")) return;
+      const target = document.getElementById("library-search") ?? input.current;
+      if (target?.getClientRects().length) {
+        event.preventDefault();
+        target.focus();
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => { clearInterval(timer); window.removeEventListener("keydown", key); };
+  }, []);
+
+  return <header className="reader-header" data-view={view}>
+    <div className="masthead">
       <Link href={viewHref("brief", category)} prefetch={false} scroll={false} className="wordmark inline-flex min-h-11 min-w-11 shrink-0 items-center" aria-label="Signal home"
         onClick={(e) => { if (!isPlainClick(e)) return; onQueryInputChange(""); onChoose("brief", category); }}
         onNavigate={(e) => { if (view === "brief") e.preventDefault(); }}>
@@ -38,25 +61,41 @@ export default function Header({
           {destination.label}
         </Link>)}
       </nav>
-      {/* On phones the Library screen carries its own search field; the header
-          keeps the first row to logo, navigation and two icons. */}
-      <label className="ml-auto hidden min-h-10 w-52 min-w-0 items-center gap-2 rounded-lg border border-zinc-200 px-3 focus-within:border-teal-600 md:flex lg:w-64 dark:border-zinc-700">
-        <SearchIcon className="h-4 w-4 shrink-0 text-zinc-500" />
-        <input type="search" placeholder="Search your collection…" aria-label="Search your collection" value={queryInput}
-          onChange={(e) => onQueryInputChange(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Escape") onQueryInputChange(""); }}
-          className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
-      </label>
-      <button className="reader-icon relative ml-auto flex shrink-0 items-center justify-center text-zinc-700 md:ml-0 dark:text-zinc-200"
+      <div className="header-actions">
+        <span className="header-date">{day}</span>
+        <label className="header-search" title="Search your collection (/)">
+          <SearchIcon className="size-5" />
+          <input ref={input} type="search" placeholder="Search your collection" aria-label="Search your collection" value={queryInput}
+            onChange={(e) => onQueryInputChange(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Escape") { onQueryInputChange(""); e.currentTarget.blur(); } }} />
+        </label>
+        <button className="reader-icon relative"
         aria-label={`Must read queue${queueCount ? `, ${queueCount} items` : ""}`} title="Must read queue" aria-haspopup="dialog" aria-expanded={queueOpen} onClick={onOpenQueue}>
         <BookmarkIcon className="h-5 w-5" filled={queueCount > 0} />
         {queueCount > 0 && <span className="absolute right-0.5 top-0.5 min-w-4 rounded-full bg-teal-700 px-1 text-center text-[10px] font-semibold leading-4 text-white dark:bg-teal-500 dark:text-zinc-950">{queueCount > 99 ? "99+" : queueCount}</span>}
       </button>
-      <button className="settings-trigger flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-lg text-zinc-700 hover:bg-zinc-100 lg:px-2 dark:text-zinc-200 dark:hover:bg-zinc-800"
+      <ThemeToggle />
+      <button className="settings-trigger reader-icon"
         aria-label="Settings" title="Settings" aria-haspopup="dialog" aria-expanded={settingsOpen} onClick={onOpenSettings}>
-        <GearIcon className="h-5 w-5" /><span className="hidden text-sm font-medium lg:inline">Settings</span>
+        <GearIcon className="h-5 w-5" />
       </button>
+      </div>
     </div>
-    {(view === "brief" || view === "deck") && <div className="topic-bar"><CategoryTabs view={view} category={category} onChange={(id) => onChoose(view, id)} /></div>}
+    {view !== "library" && <div className="topic-bar">
+      <CategoryTabs view={view} category={category} onChange={(id) => onChoose(view, id)} />
+      <label className="mode-control">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" aria-hidden>
+          <path d="M2 7h5m6 0h9M2 17h10m6 0h4"/><circle cx="10" cy="7" r="3"/><circle cx="15" cy="17" r="3"/>
+        </svg>
+        {prefs.contentMode === "builder" ? "Builder" : "Broad"} <ChevronDownIcon />
+        <select aria-label="Reading mode" value={prefs.contentMode} onChange={(e) => {
+          const contentMode = e.target.value === "builder" ? "builder" : "broad";
+          setPrefs((p) => ({ ...p, contentMode }));
+        }}>
+          <option value="broad">Broad</option>
+          <option value="builder">Builder</option>
+        </select>
+      </label>
+    </div>}
   </header>;
 }

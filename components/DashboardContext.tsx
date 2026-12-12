@@ -12,7 +12,6 @@ export interface DashboardState {
   /** Debounced search text for Deck columns. */
   query: string;
   setQueryInput: (value: string) => void;
-  showX: boolean;
   deckItems: DeckItem[];
   visibleFeeds: VisibleFeed[];
   sortMode: SortMode;

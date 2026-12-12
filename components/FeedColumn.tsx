@@ -1,24 +1,23 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { clearHealth, reportHealth } from "@/lib/feed-health";
 import { timeAgo } from "@/lib/fetch-helpers";
-import { SOURCE_COLORS } from "@/lib/feeds";
+import styles from "./Deck.module.css";
+import { ChevronDownIcon } from "./icons";
 import { selectItems } from "@/lib/curation";
 import { usePrefs } from "@/lib/use-prefs";
 import { sortItems } from "@/lib/sort";
 import { useCountUp } from "@/lib/use-count-up";
 import { useFeed } from "@/lib/use-feed";
-import { usePullToRefresh } from "@/lib/use-pull";
-import { useMarkObserver, useProgressiveReveal } from "@/lib/use-reveal";
 import type { CategoryId, FeedItem, SortMode, VisibleFeed } from "@/lib/types";
-import { COLUMN_SHELL } from "./column-shell";
+import { COLUMN_SHELL, columnViewport } from "./column-shell";
 import ColumnHeader from "./ColumnHeader";
 import FeedCard from "./FeedCard";
 import SourceIcon from "./SourceIcon";
 
 const MANUAL_COOLDOWN_MS = 10_000;
-const PAGE = 25;
+const PAGE = 8;
 /** Past this scroll depth an auto-refresh is held behind an "N new" pill. */
 const HOLD_SCROLL_PX = 80;
 
@@ -40,7 +39,8 @@ export default function FeedColumn({
   headerAction?: React.ReactNode;
 }) {
   const { prefs, setPrefs } = usePrefs();
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const section = useRef<HTMLElement>(null);
+  const [expanded, setExpanded] = useState<{ key: string; count: number } | null>(null);
   // Custom feeds are pinned: their explicit params override the category anyway,
   // so a fixed category keeps their cache key stable across tab switches.
   const effectiveCategory = feed.isCustom ? "trending" : category;
@@ -61,7 +61,7 @@ export default function FeedColumn({
     feed.params,
     effectiveCategory,
     refreshKey,
-    () => (scrollRef.current?.scrollTop ?? 0) > HOLD_SCROLL_PX
+    () => (columnViewport(section.current)?.scrollTop ?? 0) > HOLD_SCROLL_PX
   );
 
   const cooldownRef = useRef(0);
@@ -73,7 +73,7 @@ export default function FeedColumn({
 
   const applyPending = () => {
     apply();
-    scrollRef.current?.scrollTo({ top: 0, behavior: "instant" });
+    columnViewport(section.current)?.scrollTo({ top: 0, behavior: "instant" });
   };
 
   // Pipeline: filter (search) → sort → reveal. Partitions never change
@@ -91,10 +91,9 @@ export default function FeedColumn({
   const sortedSeen = useMemo(() => sortItems(filteredSeen, sortMode, prefs.followedTopics), [filteredSeen, sortMode, prefs.followedTopics]);
   const total = sortedUnseen.length + sortedSeen.length;
 
-  const { revealed, fullyRevealed, sentinelRef } = useProgressiveReveal(requestKey, total, PAGE);
-  // Search results are small — show them all, no windowing.
-  const shownCount = searching ? total : revealed;
-  const showAll = searching || fullyRevealed;
+  const pageKey = [requestKey, q, sortMode, prefs.contentMode].join("\n");
+  const shownCount = expanded?.key === pageKey ? expanded.count : PAGE;
+  const remaining = total - shownCount;
 
   const { shownUnseen, shownSeen } = useMemo(
     () => ({
@@ -107,13 +106,6 @@ export default function FeedColumn({
     [sortedUnseen, sortedSeen, shownCount]
   );
 
-  // Searching is hunting, not doomscrolling — don't mark results as seen.
-  useMarkObserver(scrollRef, !searching, shownUnseen, shownSeen);
-
-  // Mobile pull-to-refresh: down from the very top always; up past the end
-  // only once the pool is exhausted, so it never fights the reveal sentinel.
-  const { pull, handlers: pullHandlers } = usePullToRefresh(scrollRef, manualRefresh, showAll);
-
   // Report into the status bar's health store.
   const poolSize = unseen.length + seenTail.length;
   const health = status === "ok" ? (stale ? "stale" : "ok") : status;
@@ -123,20 +115,10 @@ export default function FeedColumn({
   useEffect(() => () => clearHealth(feed.id), [feed.id]);
 
   const badgeValue = useCountUp(sortedUnseen.length);
-  const color = SOURCE_COLORS[feed.source];
   const networkBlocked = error !== null && /\b(403|429|blocked|rate limited)\b/i.test(error);
 
   return (
-    <section className={COLUMN_SHELL}>
-      {/* Per-source accent strip */}
-      <div
-        aria-hidden
-        className="h-[2px] shrink-0"
-        style={{
-          background: `linear-gradient(90deg, color-mix(in srgb, ${color} 60%, transparent), color-mix(in srgb, ${color} 8%, transparent) 70%, transparent)`,
-        }}
-      />
-
+    <section ref={section} className={COLUMN_SHELL}>
       <ColumnHeader icon={<SourceIcon source={feed.source} />} label={feed.label} health={health}
         title={feed.isCustom ? `${feed.label} · custom feed` : feed.label}
         count={status === "ok" ? badgeValue : undefined}
@@ -155,25 +137,15 @@ export default function FeedColumn({
         </div>
       )}
 
-      <div
-        ref={scrollRef}
-        {...pullHandlers}
-        className="feed-scroll relative min-h-0 flex-1 overflow-y-auto overscroll-contain"
-      >
+      <div className="feed-scroll relative">
         {pendingCount > 0 && (
-          <div className="pointer-events-none sticky top-2 z-10 flex justify-center">
+          <div className="pointer-events-none sticky top-16 z-10 flex justify-center">
             <button
               onClick={applyPending}
               className="card-enter pointer-events-auto rounded-full bg-teal-700 px-3 py-1 text-[length:var(--fs-ui-sm)] font-semibold text-white shadow-md transition-colors hover:bg-teal-600 dark:bg-teal-400 dark:text-teal-950 dark:hover:bg-teal-300"
             >
               ↑ {pendingCount} new
             </button>
-          </div>
-        )}
-
-        {pull?.dir === "top" && (
-          <div className="py-2.5 text-center text-[length:var(--fs-ui-sm)] font-medium text-teal-700 md:hidden dark:text-teal-300">
-            {pull.armed ? "release to refresh ↻" : "pull down to refresh ↓"}
           </div>
         )}
 
@@ -235,12 +207,11 @@ export default function FeedColumn({
 
         {status === "ok" && shownSeen.map((item) => <FeedCard key={item.id} item={item} />)}
 
-        {status === "ok" && !showAll && <div ref={sentinelRef} className="h-px" />}
-
-        {status === "ok" && total > 0 && showAll && !searching && (
-          <div className="py-3 text-center text-[length:var(--fs-ui-sm)] text-zinc-400 md:hidden dark:text-zinc-500">
-            {pull?.dir === "bottom" && pull.armed ? "release to refresh ↻" : "pull up to refresh"}
-          </div>
+        {status === "ok" && remaining > 0 && (
+          <button className={styles.more} aria-label={`Show more ${feed.label}`}
+            onClick={() => setExpanded({ key: pageKey, count: shownCount + PAGE })}>
+            Show more <span>· {remaining} left</span><ChevronDownIcon />
+          </button>
         )}
       </div>
     </section>
