@@ -1,28 +1,30 @@
 "use client";
 
 import { useState } from "react";
+import { cardExcerpt } from "@/lib/card-excerpt";
 import { timeAgo } from "@/lib/fetch-helpers";
-import { SOURCE_COLORS, SOURCE_LABELS } from "@/lib/feeds";
+import { SOURCE_LABELS } from "@/lib/feeds";
 import { usePrefs } from "@/lib/use-prefs";
 import { seenKey } from "@/lib/use-seen";
 import { toggleSaved, useSavedKeys } from "@/lib/use-saved";
 import type { FeedItem, SourceId } from "@/lib/types";
-import { ClockIcon, CommentIcon, StarIcon } from "./icons";
+import { CheckIcon, ChevronDownIcon, ClockIcon, CommentIcon, StarIcon } from "./icons";
 import SourceIcon from "./SourceIcon";
 import { useReading } from "./ReadingContext";
 import { markRead } from "@/lib/use-library";
-import { FEED_CARD_TITLE_CLASS, feedCardExcerptClassName, feedCardMetadataClassName, feedCardRowClassName, formatFeedCount } from "./feed-card-style";
+import { FEED_CARD_TITLE_CLASS, feedCardExcerptClassName, feedCardRowClassName, formatFeedCount } from "./feed-card-style";
+import styles from "./FeedCard.module.css";
 import QueueButton from "./QueueButton";
 
-const SCORE_GLYPH: Record<SourceId, string> = {
-  reddit: "▲",
-  hackernews: "▲",
-  bluesky: "♥",
-  fourchan: "▲",
-  rss: "▲",
-  youtube: "▶",
-  github: "★",
-  papers: "▲",
+const SCORE: Record<SourceId, [string, string]> = {
+  reddit: ["▲", "points"],
+  hackernews: ["▲", "points"],
+  bluesky: ["♥", "likes and reposts"],
+  fourchan: ["▲", "replies"],
+  rss: ["▲", "points"],
+  youtube: ["▶", "views"],
+  github: ["★", "stars"],
+  papers: ["▲", "upvotes"],
 };
 
 function formatDuration(sec: number): string {
@@ -39,19 +41,7 @@ const safeHref = (href: string | undefined) => {
   catch { return undefined; }
 };
 
-/** RSS-item favicon with a colored letter-chip fallback. */
-function Favicon({ host, color }: { host: string; color: string }) {
-    return (
-      <span
-        className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[3px] text-[8px] font-bold"
-        style={{ backgroundColor: `color-mix(in srgb, ${color} 15%, transparent)`, color }}
-      >
-        {host[0]?.toUpperCase()}
-      </span>
-    );
-}
-
-function Thumb({ src, compact }: { src: string; compact: boolean }) {
+function Thumb({ src, compact, video }: { src: string; compact: boolean; video: boolean }) {
   const [failed, setFailed] = useState(false);
   if (failed) return null;
   return (
@@ -59,14 +49,14 @@ function Thumb({ src, compact }: { src: string; compact: boolean }) {
     <img
       src={src}
       alt=""
-      width={compact ? 48 : 72}
-      height={compact ? 36 : 54}
+      width={compact ? 48 : video ? 96 : 84}
+      height={compact ? 36 : video ? 54 : 63}
       loading="lazy"
       decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
-      className={`flex-none rounded-md object-cover ${
-        compact ? "h-9 w-12" : "h-[54px] w-[72px]"
+      className={`float-right mb-1 ml-3 rounded-md object-cover ${
+        compact ? "h-9 w-12" : video ? "h-[54px] w-24" : "h-[63px] w-[84px]"
       }`}
     />
   );
@@ -79,7 +69,7 @@ export default function FeedCard({
   preview = true,
 }: {
   item: FeedItem;
-  /** Show which feed the card came from (used in the mixed For You stream). */
+  /** Show the feed in mixed-source drawers. */
   showSource?: boolean;
   related?: FeedItem[];
   preview?: boolean;
@@ -88,6 +78,7 @@ export default function FeedCard({
   const read = useReading();
   const { prefs } = usePrefs();
   const compact = prefs.density === "compact";
+  const excerpt = preview ? cardExcerpt(item) : item.excerpt;
   const itemKey = seenKey(item);
   const saved = savedKeys.has(itemKey);
   const [copied, setCopied] = useState(false);
@@ -96,8 +87,15 @@ export default function FeedCard({
   const discussHref = safeHref(item.url);
   const distinctDiscussHref = discussHref && titleHref && discussHref !== titleHref ? discussHref : undefined;
   const ago = timeAgo(item.timestamp);
-  const color = SOURCE_COLORS[item.source];
-  const thumb = item.thumbnail?.startsWith("https://") ? item.thumbnail : undefined;
+  const thumb = item.thumbnail?.startsWith("https://") ? safeHref(item.thumbnail) : undefined;
+  const image = thumb && <Thumb key={thumb} src={thumb} compact={compact} video={item.source === "youtube"} />;
+  const openOriginal = () => markRead(related ?? [item]);
+  const source = SOURCE_LABELS[item.source];
+  const publisher = distinctDiscussHref && titleHref
+    ? new URL(titleHref).hostname.replace(/^www\./, "")
+    : item.source === "github" && item.sourceMeta ? `${source} · ${item.sourceMeta}` : item.sourceMeta || source;
+  const via = item.source === "rss" && distinctDiscussHref ? item.sourceMeta || source : undefined;
+  const [scoreGlyph, scoreLabel] = SCORE[item.source];
 
   const shareHref = titleHref ?? discussHref;
   const copyLink = async () => {
@@ -111,26 +109,12 @@ export default function FeedCard({
     }
   };
 
-  let host: string | null = null;
-  if (item.source === "rss") {
-    try {
-      host = new URL(item.url).hostname.replace(/^www\./, "");
-    } catch {
-      host = null;
-    }
-  }
-
-  const scoreChip = typeof item.score === "number" && (
-    <span className="inline-flex items-center gap-0.5 tabular-nums text-zinc-600 dark:text-zinc-400" title="Source score">
-      {SCORE_GLYPH[item.source]} {formatFeedCount(item.score)}
-    </span>
-  );
-  const commentChip = typeof item.comments === "number" && item.comments !== item.score && (
-    <span className="inline-flex items-center gap-1 tabular-nums text-zinc-600 dark:text-zinc-400">
-      <CommentIcon className="h-3 w-3" />
-      {formatFeedCount(item.comments)}
-    </span>
-  );
+  const commentLabel = typeof item.comments === "number"
+    ? `${item.comments} ${item.comments === 1 ? "comment" : "comments"} on ${source}`
+    : undefined;
+  const discussion = typeof item.comments === "number" ? (
+    <><CommentIcon className="size-3.5" />{formatFeedCount(item.comments)}</>
+  ) : !via && distinctDiscussHref ? <><CommentIcon className="size-3.5" />Discuss</> : null;
   const saveLabel = saved ? "Remove from saved" : "Save for later";
   return (
     <article
@@ -139,94 +123,79 @@ export default function FeedCard({
       tabIndex={-1}
       className={feedCardRowClassName(compact)}
     >
-      <div className="flex gap-2.5">
-        <div className="min-w-0 flex-1">
-          {titleHref ? (
-            <a
-              href={titleHref}
-              onClick={() => markRead(related ?? [item])}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={FEED_CARD_TITLE_CLASS}
-            >
-              {item.title}
-            </a>
-          ) : (
-            <span className="block text-[length:var(--fs-title)] font-medium leading-snug">
-              {item.title}
-            </span>
-          )}
-
-          {item.excerpt && (!compact || !preview) && (
-            <p className={feedCardExcerptClassName(preview)}>
-              {item.excerpt}
-            </p>
-          )}
-        </div>
-        {thumb && <Thumb src={thumb} compact={compact} />}
-      </div>
-
-      <div className={feedCardMetadataClassName(compact)}>
-        {showSource && (
-          <span className="mr-0.5 inline-flex items-center gap-1">
-            <SourceIcon source={item.source} className="h-3 w-3" />
-            <span className="font-medium" style={{ color }}>
-              {SOURCE_LABELS[item.source]}
-            </span>
+      <div className="flow-root">
+        {titleHref ? (
+          <a
+            href={titleHref}
+            onClick={openOriginal}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={FEED_CARD_TITLE_CLASS}
+          >
+            {image}{item.title}
+          </a>
+        ) : (
+          <span className="block text-[length:var(--fs-title)] font-medium leading-snug">
+            {image}{item.title}
           </span>
         )}
-        {scoreChip}
-        {commentChip &&
-          (discussHref ? (
-            <a
-              href={discussHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              title="Open discussion"
-              className="inline-flex items-center gap-1 hover:text-teal-700 dark:hover:text-teal-300"
-            >
-              {commentChip}
-            </a>
-          ) : (
-            commentChip
-          ))}
-        {ago && (
-          <span className="tabular-nums text-zinc-500 dark:text-zinc-400">{ago}</span>
+
+        {excerpt && (!compact || !preview) && (
+          <p className={feedCardExcerptClassName(preview)}>
+            {excerpt}
+          </p>
+        )}
+      </div>
+
+      <div className={`${styles.meta} ${compact ? "mt-0.5" : "mt-1.5"}`}>
+        {showSource && <span className="shrink-0" title={source}><SourceIcon source={item.source} className="size-3.5" /><span className="sr-only">{source}</span></span>}
+        {titleHref ? (
+          <a className={styles.publisher} href={titleHref} target="_blank" rel="noopener noreferrer" onClick={openOriginal} title={publisher}>
+            <span>{publisher}</span>
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+              <path d="M3 13 13 3M4 3h9v9" />
+            </svg>
+          </a>
+        ) : <span className={styles.publisher}><span>{publisher}</span></span>}
+        {via && <a className={styles.via} href={distinctDiscussHref} target="_blank" rel="noopener noreferrer" title={`Via ${via}`}>via {via}</a>}
+        {typeof item.score === "number" && !(item.source === "fourchan" && item.score === item.comments) && (
+          <span className={styles.stat} title={`${item.score} ${scoreLabel}`}>
+            <span aria-hidden>{scoreGlyph}</span>{formatFeedCount(item.score)}<span className="sr-only"> {scoreLabel}</span>
+          </span>
         )}
         {typeof item.durationSec === "number" && item.durationSec > 0 && (
-          <span className="inline-flex items-center gap-0.5 tabular-nums text-zinc-400 dark:text-zinc-500">
-            <ClockIcon className="h-2.5 w-2.5" />
-            {formatDuration(item.durationSec)}
-          </span>
+          <span className={styles.stat} title="Video length"><ClockIcon />{formatDuration(item.durationSec)}</span>
         )}
         {typeof item.readMinutes === "number" && (
-          <span className="inline-flex items-center gap-0.5 text-zinc-400 dark:text-zinc-500">
-            <ClockIcon className="h-2.5 w-2.5" />
-            {item.readMinutes} min read
-          </span>
+          <span className={styles.stat}><ClockIcon />{item.readMinutes} min read</span>
         )}
-        {item.sourceMeta && (
-          <span className="inline-flex min-w-0 items-center gap-1">
-            {host && <Favicon host={host} color={color} />}
-            <span className="truncate font-medium text-zinc-600 dark:text-zinc-300">
-              {item.sourceMeta}
-            </span>
-          </span>
-        )}
+        {ago && <time dateTime={item.timestamp} title={new Date(item.timestamp).toLocaleString()}>{ago}</time>}
       </div>
-      {/* Save and Must read stay visible; everything else sits behind Details. */}
-      <div className="flex items-start gap-2">
-        <details data-story-details className="min-w-0 flex-1 text-[length:var(--fs-meta)] text-zinc-600 dark:text-zinc-400">
-          <summary className="story-details-summary" aria-label={`Details for ${item.title}`}>Details</summary>
-          <div className="story-details-body">
-            {preview && <button onClick={() => read(related ?? [item])} className="story-action" aria-label={`Preview ${item.title}`}>{related && related.length > 1 ? `${related.length} sources & discussion` : "Sources & discussion"}</button>}
-            {distinctDiscussHref && <a href={distinctDiscussHref} target="_blank" rel="noopener noreferrer" className="story-action">Open discussion ↗</a>}
-            {shareHref && <button onClick={copyLink} aria-label={copied ? "Link copied" : "Copy link"} className="story-action">{copied ? "Copied ✓" : "Copy link"}</button>}
-          </div>
-        </details>
-        <div className="flex shrink-0 items-center">
+
+      <div className={styles.actions}>
+        {preview && (
+          <button onClick={() => read(related ?? [item])} className={styles.source} aria-label={`Sources and discussion for ${item.title}`} aria-haspopup="dialog">
+            Sources <ChevronDownIcon />
+          </button>
+        )}
+        {discussion && (discussHref ? (
+          <a href={discussHref} target="_blank" rel="noopener noreferrer" className={styles.discussion}
+            aria-label={commentLabel ?? `Open discussion on ${source}`} title={commentLabel ?? "Open discussion"}>
+            {discussion}
+          </a>
+        ) : <span className={styles.discussion}>{discussion}<span className="sr-only"> comments</span></span>)}
+        <div className={styles.tools}>
+          {shareHref && (
+            <button onClick={copyLink} aria-label={copied ? "Link copied" : "Copy link"} title={copied ? "Link copied" : "Copy link"} className="story-icon">
+              {copied ? <CheckIcon className="size-4 text-[var(--accent)]" /> : (
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
+                  <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07L11.75 5.2M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.72-1.73" />
+                </svg>
+              )}
+            </button>
+          )}
           <button onClick={() => toggleSaved(item)} aria-label={saveLabel} title={saveLabel} aria-pressed={saved} className="story-icon"><StarIcon className="h-4 w-4" filled={saved} /></button>
-          {shareHref && <QueueButton variant="icon" id={`feed:${itemKey}`} title={item.title} url={shareHref} source={item.sourceMeta ?? SOURCE_LABELS[item.source]} />}
+          {shareHref && <QueueButton variant="icon" id={`feed:${itemKey}`} title={item.title} url={shareHref} source={item.sourceMeta ?? source} />}
         </div>
       </div>
     </article>

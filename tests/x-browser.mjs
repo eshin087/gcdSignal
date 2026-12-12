@@ -79,14 +79,16 @@ async function setup({ stored = null, blockWrites = false, blockReads = false } 
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(appUrl);
   const panel = page.getByRole("region", { name: "AI on X column", exact: true });
-  await page.getByRole("button", { name: "Jump to X column", exact: true }).click();
-  assert.equal(await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "X", exact: true }).count(), 0, "legacy X destination migrates to an inline home column");
+  assert.equal(await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "X", exact: true }).count(), 0, "legacy X destination does not add a separate view");
   const briefNav = page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Brief", exact: true });
   assert.equal(await briefNav.getAttribute("aria-current"), "page", "legacy X selection opens the Brief homepage");
   await briefNav.click(); // In-memory preference migrations persist on the next explicit preference change.
   const prefs = await page.evaluate(() => JSON.parse(localStorage.getItem("gcdsignal:prefs")));
   assert.equal(prefs.v, 10);
   assert.equal(prefs.view, "brief");
+  assert.equal(await panel.count(), 0, "X stays out of the full-width Brief after migration");
+  await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Deck", exact: true }).click();
+  await page.getByRole("group", { name: "Deck sources" }).getByRole("button", { name: "AI on X", exact: true }).click();
   await panel.getByRole("button", { name: "Saved sources", exact: true }).click();
   await panel.getByRole("button", { name: "Save source", exact: true }).waitFor();
   return { context, page, panel, widgetRequests };
@@ -102,8 +104,8 @@ async function switchAwayAndBack(page) {
   const nav = page.getByRole("navigation", { name: "Main navigation", exact: true });
   await nav.getByRole("link", { name: "Library", exact: true }).click();
   await page.getByRole("region", { name: "Research library", exact: true }).waitFor();
-  await nav.getByRole("link", { name: "Brief", exact: true }).click();
-  await page.getByRole("button", { name: "Jump to X column", exact: true }).click();
+  await nav.getByRole("link", { name: "Deck", exact: true }).click();
+  await page.getByRole("group", { name: "Deck sources" }).getByRole("button", { name: "AI on X", exact: true }).click();
   await page.getByRole("region", { name: "AI on X column", exact: true }).getByRole("button", { name: "Saved sources", exact: true }).click();
   await page.getByRole("region", { name: "AI on X column", exact: true }).getByRole("button", { name: "Load embed", exact: true }).waitFor();
 }

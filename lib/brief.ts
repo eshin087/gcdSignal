@@ -60,7 +60,7 @@ export function buildTop10(items: FeedItem[], now = Date.now(), windowHours: 24 
         comments: members.reduce((sum, it) => sum + (it.comments ?? 0), 0) || undefined,
         firstPublishedAt: new Date(first).toISOString(),
         timestamp: new Date(newest).toISOString(),
-        thumbnail: members.find((it) => it.thumbnail)?.thumbnail,
+        thumbnail: ordered.find((it) => it.thumbnail)?.thumbnail,
       };
       return { score, story };
     }).sort((a, b) => b.score - a.score || a.story.id.localeCompare(b.story.id));

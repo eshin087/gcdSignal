@@ -45,7 +45,6 @@ export default function XReadingPanel({ refreshKey = 0, dragHandleProps, headerA
   const [restored, setRestored] = useState(false);
   const host = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const scroll = useRef<HTMLDivElement>(null);
   const generation = useRef(0);
   const storageReadable = useRef(true);
 
@@ -188,13 +187,12 @@ export default function XReadingPanel({ refreshKey = 0, dragHandleProps, headerA
   };
 
   return <section className={COLUMN_SHELL} aria-label="AI on X column">
-    <div aria-hidden className="h-[2px] shrink-0 bg-gradient-to-r from-zinc-500/60 via-zinc-500/10 to-transparent dark:from-zinc-300/60 dark:via-zinc-300/10" />
     <ColumnHeader icon={<XBrandIcon />} label="AI on X" health={health}
       count={feedHealth?.count} countTitle={feedHealth ? `${feedHealth.count} available discoveries before filters` : undefined}
       onRefresh={() => setManualRefresh((value) => value + 1)} refreshing={refreshing} dragHandleProps={dragHandleProps}
-      extraAction={<>{headerAction}<button className={`flex h-11 w-11 shrink-0 items-center justify-center rounded transition-colors hover:bg-black/[0.05] focus-visible:ring-2 focus-visible:ring-teal-500/40 dark:hover:bg-white/[0.06] ${section === "sources" ? "text-teal-600 dark:text-teal-300" : "text-zinc-500 dark:text-zinc-400"}`} draggable={false} aria-label="Saved sources" title="Saved X sources" aria-pressed={section === "sources"} onClick={() => { choose(selected); setSection(section === "sources" ? "discover" : "sources"); scroll.current?.scrollTo({ top: 0 }); }}><BookmarkIcon filled={section === "sources"} /></button></>} />
-    {section === "sources" && <div className="flex shrink-0 items-center gap-3 border-b border-black/[0.06] px-3 dark:border-white/[0.06]"><button aria-label="Discover" className="min-h-11 text-[length:var(--fs-ui-sm)] font-medium text-teal-700 dark:text-teal-300" onClick={() => { choose(selected); setSection("discover"); scroll.current?.scrollTo({ top: 0 }); }}>← Discover</button><span className="ml-auto text-[length:var(--fs-ui-sm)] text-zinc-500 dark:text-zinc-400">Saved sources · {links.length}</span></div>}
-    <div ref={scroll} data-x-scroll className="feed-scroll relative min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
+      extraAction={<>{headerAction}<button className={`flex h-11 w-11 shrink-0 items-center justify-center rounded transition-colors hover:bg-black/[0.05] focus-visible:ring-2 focus-visible:ring-teal-500/40 dark:hover:bg-white/[0.06] ${section === "sources" ? "text-teal-600 dark:text-teal-300" : "text-zinc-500 dark:text-zinc-400"}`} draggable={false} aria-label="Saved sources" title="Saved X sources" aria-pressed={section === "sources"} onClick={() => { choose(selected); setSection(section === "sources" ? "discover" : "sources"); }}><BookmarkIcon filled={section === "sources"} /></button></>} />
+    {section === "sources" && <div className="flex shrink-0 items-center gap-3 border-b border-black/[0.06] px-3 dark:border-white/[0.06]"><button aria-label="Discover" className="min-h-11 text-[length:var(--fs-ui-sm)] font-medium text-teal-700 dark:text-teal-300" onClick={() => { choose(selected); setSection("discover"); }}>← Discover</button><span className="ml-auto text-[length:var(--fs-ui-sm)] text-zinc-500 dark:text-zinc-400">Saved sources · {links.length}</span></div>}
+    <div data-x-scroll className="feed-scroll relative">
 
       {storageError && <div role="alert" className="m-3 rounded-lg border border-amber-500/20 bg-amber-500/[0.07] p-3 text-xs leading-6 text-amber-900 dark:text-amber-200"><p>{storageError}</p>{canSave && <button className="action-button mt-3" onClick={() => persist(links)}>Retry saving links</button>}</div>}
 
@@ -222,7 +220,7 @@ export default function XReadingPanel({ refreshKey = 0, dragHandleProps, headerA
           </form>
 
           {links.length > 0 ? <>
-            <ul className="mt-5 max-h-64 space-y-2 overflow-y-auto px-1 py-1 lg:max-h-[30rem]">
+            <ul className="mt-5 space-y-2 px-1 py-1">
               {links.map((link) => <li key={link.url} className="flex items-start gap-1">
                 <button type="button" className={`min-h-16 min-w-0 flex-1 rounded-xl border px-3 py-3 text-left transition-colors ${selected?.url === link.url ? "border-teal-600 bg-teal-50 dark:border-teal-700 dark:bg-teal-950/50" : "border-transparent hover:bg-zinc-50 dark:hover:bg-zinc-800"}`} aria-pressed={selected?.url === link.url} onClick={() => choose(link)}>
                   <span className="block break-words text-sm font-medium">{labelFor(link)}</span>

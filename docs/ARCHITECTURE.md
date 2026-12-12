@@ -23,15 +23,33 @@ run on the server. Saved items, notes and reading history remain in the browser.
 
 The Brief source roster is separate from visible Deck columns: RSS/Hacker News
 load first. The full phase adds YouTube and Papers. Changing a Deck
-toggle alone does not change the Brief roster. AI on X is a separate
-column on the homepage and in Deck with its own discovery endpoint.
+toggle alone does not change the Brief roster. AI on X has its own discovery
+endpoint and appears in Deck only.
+
+[Shared navigation and theme](../app/shell.css) frame all three views.
+Brief and Library use document scrolling. Brief holds updates based on
+window position. Deck uses the remaining viewport height. Each source is
+a native vertical scroll container with a sticky heading and contained
+overscroll. Feed refresh checks that column's scroll position.
+[Deck](../components/Deck.module.css) sizes the group to the viewport. A
+source ID anchors the group across resizes. Keyboard shortcuts and the
+source picker can switch to an offscreen source. A source first loads when
+it becomes visible and stays mounted across group changes.
+[Library](../components/LibraryView.module.css) uses the same page width
+and keeps sorting and filtering local.
+
+[Feed image selection](../lib/sources/images.ts) extracts HTTPS media URLs from
+publisher metadata and embedded RSS images. It does not fetch article pages.
+The browser requests images directly without a referrer. In the
+[Folio layout](../app/folio.css), missing or blocked photos fall back to a
+[local line drawing](../lib/folio-art.ts) derived from the story URL.
 
 ## Browser state and migrations
 
 | Store | Owner | Contract |
 | --- | --- | --- |
 | gcdsignal:prefs, schema v10 | [use-prefs](../lib/use-prefs.ts) | Source visibility/order, view, filters, display and refresh. Pre-v7 Broad/Brief migration and pre-v8 Bluesky migration run once; later explicit choices persist. |
-| gcdsignal:theme | [ThemeToggle](../components/ThemeToggle.tsx), prepaint | Independent theme choice; otherwise follows system preference at initial load. |
+| gcdsignal:theme | [ThemeToggle](../components/ThemeToggle.tsx), prepaint | Dark by default. The header and Settings share the same light or dark choice. |
 | IndexedDB gcdsignal:library, schema v1 | [library](../lib/library.ts), use-library | Story-identity records plus metadata; ordinary items roll off after 30 days/5,000 records. Saved/followed/noted/collection items are exempt. |
 | gcdsignal:saved | [library initialization](../lib/library.ts) | Legacy saves migrate; do not delete originals on failed migration. |
 | gcdsignal:x-links:v1 | XReadingPanel | Up to 50 links and separate export. Failed saves are retained in this tab across view navigation, not browser reload. |

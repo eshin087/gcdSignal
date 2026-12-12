@@ -1,13 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import type { CategoryId, DeckItem, SortMode } from "@/lib/types";
 import FeedColumn from "./FeedColumn";
-import { TrophyIcon, XBrandIcon } from "./icons";
-import SourceIcon from "./SourceIcon";
+import { ChevronDownIcon, SortIcon } from "./icons";
+import { SORT_OPTIONS } from "@/lib/sort";
+import { usePrefs } from "@/lib/use-prefs";
 import TopTenColumn from "./TopTenColumn";
-import { scrollColumnInRail } from "@/lib/scroll-rail";
+import styles from "./Deck.module.css";
 
 const XReadingPanel = dynamic(() => import("./XReadingPanel"));
 
@@ -17,10 +18,15 @@ function itemLabel(it: DeckItem): string {
   return it.kind === "feed" ? it.feed.label : it.label;
 }
 
-function ItemIcon({ it, className = "h-3 w-3" }: { it: DeckItem; className?: string }) {
-  if (it.kind === "feed") return <SourceIcon source={it.feed.source} className={className} />;
-  if (it.id === "x-discovery") return <XBrandIcon className={className} />;
-  return <TrophyIcon className={className} />;
+function columnCount() {
+  return window.matchMedia("(min-width: 1100px)").matches ? 3
+    : window.matchMedia("(min-width: 744px)").matches ? 2 : 1;
+}
+
+function PagerIcon({ previous }: { previous?: boolean }) {
+  return <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <path d={previous ? "M20 12H4m7-7-7 7 7 7" : "M4 12h16m-7-7 7 7-7 7"} />
+  </svg>;
 }
 
 export default function ColumnDeck({
@@ -41,41 +47,79 @@ export default function ColumnDeck({
   onFocusChange?: (focused: boolean) => void;
 }) {
   const deckRef = useRef<HTMLDivElement>(null);
-  const tabs = useRef<HTMLDivElement>(null);
-  const deckPosition = useRef(0);
+  const { prefs, setPrefs } = usePrefs();
+  const positions = useRef(new Map<string, number>());
+  const [columns, setColumns] = useState(1);
   const wasFocused = useRef(false);
   const returnFocus = useRef<HTMLElement | null>(null);
   const returnFocusName = useRef("");
   const exitButton = useRef<HTMLButtonElement>(null);
-  const scrollPositions = useRef(new Map<HTMLElement, number>());
   const [focusId, setFocusId] = useState<string | null>(null);
   const focused = items.some((it) => it.id === focusId) ? focusId : null;
   const [activeId, setActiveId] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ id: string; side: DropSide } | null>(null);
 
-  // Track which column is in view on mobile so the chip bar can highlight it.
-  useEffect(() => {
-    const deck = deckRef.current;
-    if (!deck || focused) return;
-    // On phones each column is exactly one viewport wide. After a resize
-    // several previously visible columns can leave the viewport in any order.
-    const mobile = window.matchMedia("(width < 48rem)");
-    const update = () => {
-      if (!mobile.matches || !deck.clientWidth) return;
-      const index = Math.round(deck.scrollLeft / deck.clientWidth);
-      setActiveId(items[index]?.id ?? null);
-    };
-    const observer = new ResizeObserver(update);
-    observer.observe(deck);
-    deck.addEventListener("scroll", update, { passive: true });
-    return () => { observer.disconnect(); deck.removeEventListener("scroll", update); };
-  }, [items, focused]);
+  // The first visible source is a stable ID, so a resize can't jump to a
+  // different feed. Keep DOM order for keyboard navigation, even on wrap.
+  const start = Math.max(0, items.findIndex((it) => it.id === activeId));
+  const count = Math.min(columns, items.length);
+  const ordered = [...items.slice(start), ...items.slice(0, start)];
+  const active = ordered[0]?.id;
+
+  // Hiding or moving a source can reset its native scroll position. Restore it
+  // before paint when paging, resizing or returning from single-source focus.
+  useLayoutEffect(() => {
+    positions.current.clear();
+    deckRef.current?.querySelectorAll<HTMLElement>("[data-feed-id]").forEach((column) => {
+      column.scrollTop = 0;
+    });
+  }, [category, query, sortMode, prefs.contentMode]);
+  useLayoutEffect(() => {
+    deckRef.current?.querySelectorAll<HTMLElement>("[data-feed-id]:not([hidden])").forEach((column) => {
+      const top = positions.current.get(column.dataset.feedId!);
+      if (top !== undefined) column.scrollTop = top;
+    });
+  }, [active, count, focused, items]);
 
   useEffect(() => {
-    const bar = tabs.current;
-    if (bar?.clientWidth) scrollColumnInRail(bar, bar.querySelector('[aria-pressed="true"]'), "nearest", "instant");
-  }, [activeId, focused]);
+    const measure = () => setColumns(columnCount());
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
+
+  useEffect(() => {
+    let frame = 0;
+    let observer: MutationObserver | undefined;
+    const navigate = (event: Event) => {
+      const id = (event as CustomEvent<string>).detail;
+      if (focused || !items.some((it) => it.id === id)) return;
+      setActiveId(id);
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+      frame = requestAnimationFrame(() => {
+        const target = deckRef.current?.querySelector<HTMLElement>(`[data-feed-id="${CSS.escape(id)}"]`);
+        if (!target) return;
+        target.focus({ preventScroll: true });
+        const focusFirst = () => {
+          const card = target.querySelector<HTMLElement>('article[tabindex]');
+          if (!card && document.activeElement === target) return;
+          observer?.disconnect();
+          if (document.activeElement === target) card?.focus();
+        };
+        observer = new MutationObserver(focusFirst);
+        observer.observe(target, { childList: true, subtree: true });
+        focusFirst();
+      });
+    };
+    window.addEventListener("deck-source", navigate);
+    return () => {
+      window.removeEventListener("deck-source", navigate);
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+    };
+  }, [items, focused]);
 
   useEffect(() => {
     onFocusChange?.(Boolean(focused));
@@ -83,8 +127,6 @@ export default function ColumnDeck({
     wasFocused.current = Boolean(focused);
     if (!shouldRestore) return;
     const frame = requestAnimationFrame(() => {
-      for (const [element, top] of scrollPositions.current) element.scrollTop = top;
-      deckRef.current?.scrollTo({ left: focused ? 0 : deckPosition.current, behavior: "instant" });
       if (focused) exitButton.current?.focus({ preventScroll: true });
       else {
         const original = returnFocus.current;
@@ -103,23 +145,11 @@ export default function ColumnDeck({
   }, [focusId, items]);
 
   const enterFocus = (id: string, trigger: HTMLElement) => {
-    deckPosition.current = deckRef.current?.scrollLeft ?? 0;
     returnFocus.current = trigger;
     returnFocusName.current = `Focus ${itemLabel(items.find((item) => item.id === id)!)}`;
-    scrollPositions.current = new Map(Array.from(deckRef.current?.querySelectorAll<HTMLElement>(".feed-scroll") ?? [], (element) => [element, element.scrollTop]));
     setFocusId(id);
   };
-  const exitFocus = useCallback(() => {
-    for (const element of deckRef.current?.querySelectorAll<HTMLElement>('[data-feed-id]:not([hidden]) .feed-scroll') ?? []) {
-      scrollPositions.current.set(element, element.scrollTop);
-    }
-    setFocusId(null);
-  }, []);
-  const jumpTo = (id: string) => {
-    const el = deckRef.current?.querySelector(`[data-feed-id="${id}"]`);
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    scrollColumnInRail(deckRef.current, el ?? null, "center", reduced ? "auto" : "smooth");
-  };
+  const exitFocus = useCallback(() => setFocusId(null), []);
 
   useEffect(() => {
     if (!focused) return;
@@ -135,19 +165,6 @@ export default function ColumnDeck({
     setDropTarget(null);
   };
 
-  // Wheel on the empty side gutters (centered deck on wide screens) scrolls
-  // every column in lockstep — a "scroll the whole wall" gesture. Wheel over
-  // a column keeps its normal single-column behavior.
-  const onGutterWheel = (e: React.WheelEvent) => {
-    if (!e.deltaY) return;
-    if ((e.target as Element).closest("[data-feed-id]")) return;
-    const deck = deckRef.current;
-    if (!deck) return;
-    for (const el of deck.querySelectorAll<HTMLElement>(".feed-scroll")) {
-      el.scrollTop += e.deltaY;
-    }
-  };
-
   const dragHandleProps = (id: string): React.HTMLAttributes<HTMLElement> => ({
     draggable: true,
     onDragStart: (e) => {
@@ -161,48 +178,73 @@ export default function ColumnDeck({
 
   if (!items.length) {
     return (
-      <div className="flex flex-1 items-center justify-center p-8 text-center text-sm text-zinc-500">
+      <div className="reader-deck flex flex-1 items-center justify-center p-8 text-center text-sm text-zinc-500">
         All feeds are hidden — open Settings to turn some back on.
       </div>
     );
   }
 
   return (
-    <div data-focus-mode={Boolean(focused)} className="flex min-h-0 flex-1 flex-col">
+    <main data-focus-mode={Boolean(focused)} className={`reader-deck ${styles.deck}`}>
       {focused && <div className="flex min-h-11 shrink-0 items-center gap-3 border-b border-zinc-200 px-3 dark:border-zinc-800">
         <span className="min-w-0 flex-1 truncate text-sm text-zinc-600 dark:text-zinc-400">Focus · {itemLabel(items.find((it) => it.id === focused)!)}</span>
         <button ref={exitButton} className="min-h-11 shrink-0 px-3 text-sm font-medium text-teal-700 focus-visible:outline-2 focus-visible:outline-teal-600 dark:text-teal-300" onClick={exitFocus}>Exit focus <span aria-hidden>↙</span></button>
       </div>}
-      {/* Mobile source chips */}
-      <div ref={tabs} hidden={Boolean(focused)} role="group" aria-label="Deck sources" className={`${focused ? "hidden" : "flex"} home-switch shrink-0 overflow-x-auto md:hidden`}>
-        {items.map((it) => (
-          <button
-            key={it.id}
-            onClick={() => jumpTo(it.id)}
-            aria-pressed={activeId === it.id}
-            className="min-h-11 min-w-max whitespace-nowrap px-3"
-          >
-            <ItemIcon it={it} />
-            {itemLabel(it)}
-          </button>
-        ))}
-      </div>
-
-      {/* Outer div scrolls; inner mx-auto wrapper centers the deck when it
-          fits and collapses to normal flow when it overflows. */}
-      <div
-        ref={deckRef}
-        onWheel={onGutterWheel}
-        className="deck-scroll flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto motion-safe:scroll-smooth md:snap-none"
-      >
-        <div className={`mx-auto flex h-full gap-0 md:gap-3 md:px-3 md:py-3 ${focused ? "w-full max-w-4xl" : "min-w-max"}`}>
-          {items.map((it) => {
+      {!focused && <>
+        <div className={styles.heading}>
+          <h1>
+            <svg width="40" height="38" viewBox="0 0 34 30" aria-hidden="true" fill="currentColor">
+              <path d="M2 3h8v24H2zM13 3h8v17h-8zM24 3h8v21h-8z" />
+              <path d="M13 23h8v4h-8z" opacity=".48" />
+            </svg>
+            Deck
+          </h1>
+          <label className={styles.sort}>
+            <SortIcon />
+            <select aria-label="Sort Deck" value={sortMode} onChange={(e) => setPrefs((p) => ({ ...p, sortMode: e.target.value as SortMode }))}>
+              {SORT_OPTIONS.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+            </select>
+            <ChevronDownIcon />
+          </label>
+        </div>
+        <div className={styles.nav}>
+          <div className={styles.tabs} role="group" aria-label="Deck sources">
+            {items.slice(0, 4).map(it => {
+              const label = itemLabel(it);
+              const short = it.id === "x-discovery" ? "X" : it.id === "hackernews" ? "HN" : it.id === "rss" ? "News" : label;
+              return <button key={it.id} aria-label={label} title={label} onClick={() => setActiveId(it.id)} aria-pressed={active === it.id}>
+                <span>{label}</span><span>{short}</span>
+              </button>;
+            })}
+            {items.length > 4 && <label className={styles.chooser}>
+              <select aria-label="Choose source" value={active} onChange={(e) => setActiveId(e.target.value)}>
+                {items.map(it => <option key={it.id} value={it.id}>{itemLabel(it)}</option>)}
+              </select>
+              <ChevronDownIcon />
+            </label>}
+          </div>
+          {items.length > count && <div className={styles.pager}>
+            <span aria-live="polite">{count} of {items.length} sources</span>
+            <button aria-label="Previous source" title="Previous source" onClick={() => setActiveId(ordered.at(-1)!.id)}><PagerIcon previous /></button>
+            <button aria-label="Next source" title="Next source" onClick={() => setActiveId(ordered[1].id)}><PagerIcon /></button>
+          </div>}
+        </div>
+      </>}
+      <div ref={deckRef} className={`deck-scroll ${styles.grid}`} style={{ gridTemplateColumns: `repeat(${focused ? 1 : count}, minmax(0,1fr))` }}>
+          {ordered.map((it, i) => {
+            const visible = focused ? focused === it.id : i < count;
             const showDrop = dropTarget?.id === it.id && dragId !== null && dragId !== it.id;
             return (
               <div
                 key={it.id}
                 data-feed-id={it.id}
-                hidden={Boolean(focused && focused !== it.id)}
+                hidden={!visible}
+                onScroll={(event) => {
+                  if (visible) positions.current.set(it.id, event.currentTarget.scrollTop);
+                }}
+                role="region"
+                aria-label={itemLabel(it) + " feed"}
+                tabIndex={0}
                 onDragOver={(e) => {
                   if (!dragId || dragId === it.id) return;
                   e.preventDefault();
@@ -217,14 +259,14 @@ export default function ColumnDeck({
                 onDrop={(e) => {
                   e.preventDefault();
                   if (dragId && dropTarget && dragId !== dropTarget.id) {
+                    // Keep the reordered group in view even when it wraps past the last source.
+                    if (dropTarget.id === active && dropTarget.side === "before") setActiveId(dragId);
+                    else if (dragId === active) setActiveId(ordered[1].id);
                     onReorder(dragId, dropTarget.id, dropTarget.side);
                   }
                   clearDrag();
                 }}
-                style={focused && focused !== it.id ? { display: "none" } : undefined}
-                className={`relative flex flex-col min-h-0 flex-none snap-center transition-opacity ${focused ? "w-full" : "w-screen md:w-[340px] xl:w-[360px]"} ${
-                  dragId === it.id ? "opacity-40" : ""
-                }`}
+                className={`${styles.column} ${dragId === it.id ? "opacity-40" : ""}`}
               >
                 {showDrop && (
                   <span
@@ -234,7 +276,7 @@ export default function ColumnDeck({
                     }`}
                   />
                 )}
-                <DeferredColumn label={itemLabel(it)}>
+                <DeferredColumn visible={visible}>
                 {it.kind === "panel" ? (
                   it.id === "x-discovery"
                     ? <XReadingPanel refreshKey={refreshKey} dragHandleProps={dragHandleProps(it.id)} headerAction={focusAction(it.id, itemLabel(it))} />
@@ -254,27 +296,14 @@ export default function ColumnDeck({
               </div>
             );
           })}
-        </div>
       </div>
-    </div>
+    </main>
   );
 }
 
-/** Mount near the horizontal viewport once; keep mounted to preserve reading position. */
-function DeferredColumn({ label, children }: { label: string; children: React.ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) {
-        setMounted(true);
-        observer.disconnect();
-      }
-    }, { root: el.closest(".deck-scroll"), rootMargin: "0px 360px", threshold: 0 });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-  return <div ref={ref} className="flex min-h-0 flex-1">{mounted ? children : <div className="w-full p-4 text-xs text-zinc-500">{label} · loads when nearby</div>}</div>;
+/** Load on first exposure, then preserve filters and expanded stories while paging. */
+function DeferredColumn({ visible, children }: { visible: boolean; children: React.ReactNode }) {
+  const [visited, setVisited] = useState(visible);
+  if (visible && !visited) setVisited(true);
+  return visible || visited ? children : null;
 }

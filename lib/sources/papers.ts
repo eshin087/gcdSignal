@@ -1,6 +1,7 @@
 import Parser from "rss-parser";
 import { fetchJson, fetchText, makeMatcher, truncate } from "../fetch-helpers";
 import type { FeedItem } from "../types";
+import { thumbnailUrl } from "./images";
 import { attachHealth, healthDetail } from "../source-health";
 
 interface HfPaper {
@@ -103,10 +104,7 @@ async function fetchHf(revalidate?: number): Promise<FeedItem[]> {
       title: p.paper!.title as string,
       url: `https://huggingface.co/papers/${p.paper!.id}`,
       externalUrl: `https://arxiv.org/abs/${p.paper!.id}`,
-      thumbnail:
-        typeof p.thumbnail === "string" && p.thumbnail.startsWith("https://")
-          ? p.thumbnail
-          : undefined,
+      thumbnail: thumbnailUrl(p.thumbnail),
       score: p.paper!.upvotes ?? 0,
       comments: p.numComments ?? 0,
       author: normalizePaperAuthor(p.paper!.organization, p.paper!.authors?.[0]?.name),

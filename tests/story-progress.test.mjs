@@ -37,6 +37,21 @@ const item = (id, title, extra = {}) => ({
 const broad = { contentMode: "broad", mutedAuthors: [], mutedOutlets: [], followedTopics: [] };
 const story = (members) => ({ id: "story", title: members[0].title, url: members[0].url, sources: ["rss"], timestamp: members[0].timestamp, members });
 
+test("a Brief uses the headline member's image first, then only visible grouped sources", () => {
+  const { buildTop10 } = load("../lib/brief.ts");
+  const report = item("a", "OpenAI releases GPT-6", { thumbnail: "https://news.example/photo.jpg" });
+  const primary = item("b", report.title, { url: "https://openai.com/index/gpt-6", thumbnail: "https://openai.com/cover.jpg" });
+  const [combined] = buildTop10([report, primary], now);
+  assert.equal(combined.members.length, 2);
+  assert.equal(combined.thumbnail, primary.thumbnail);
+  const [fallback] = buildTop10([report, { ...primary, thumbnail: undefined }], now);
+  assert.equal(fallback.thumbnail, report.thumbnail);
+  assert.equal(visibleBriefStory(fallback, broad, "trending", new Map(), 24).thumbnail, report.thumbnail);
+  const muted = visibleBriefStory(fallback, { ...broad, mutedOutlets: ["news.example"] }, "trending", new Map(), 24);
+  assert.equal(muted.thumbnail, undefined);
+  assert.equal(muted.url, primary.url);
+});
+
 test("muting the substantive report cannot promote its primary tutorial into Brief", () => {
   const report = item("report", "OpenAI releases GPT-6");
   const tutorial = item("guide", "How to get started with GPT-6", { url: "https://openai.com/index/gpt-guide" });

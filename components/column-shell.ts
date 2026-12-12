@@ -1,9 +1,9 @@
-/**
- * Shared inner-card look for deck columns (feeds + panels). Sizing, snap and
- * drag-and-drop live on the ColumnDeck wrapper; columns fill it.
- */
-export const COLUMN_SHELL =
-  "flex h-full min-h-0 w-full flex-col overflow-hidden bg-white md:rounded-md md:border md:border-[var(--rule)] dark:bg-[#191f1d]";
+/** The enclosing Deck column owns scrolling, including over its pinned header. */
+export const COLUMN_SHELL = "min-w-0 w-full";
+
+export function columnViewport(element: HTMLElement | null) {
+  return element?.closest<HTMLElement>("[data-feed-id]");
+}
 
 export const COLUMN_HEADER =
-  "col-header grid h-11 shrink-0 grid-cols-[6px_16px_minmax(0,1fr)_auto] items-center gap-2 border-b border-black/[0.06] px-3 transition-shadow dark:border-white/[0.06]";
+  "col-header grid h-14 grid-cols-[6px_16px_minmax(0,1fr)_auto] items-center gap-2 border-b border-[var(--rule)]";

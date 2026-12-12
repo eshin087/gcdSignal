@@ -1,0 +1,76 @@
+/* The byline can shrink. Time and engagement figures always read in full. */
+.meta, .actions {
+  display: flex;
+  align-items: center;
+  gap: 0 .8em;
+  color: var(--secondary);
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+}
+.meta {
+  min-height: 32px;
+  padding-block: 3px;
+}
+.publisher, .stat, .source, .discussion, .tools {
+  display: inline-flex;
+  align-items: center;
+  gap: .35em;
+}
+.publisher {
+  min-width: 0;
+  margin-right: auto;
+  font-weight: 580;
+}
+.publisher > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.publisher svg { flex: none; }
+.via {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 42%;
+}
+.stat, .meta time { white-space: nowrap; }
+.meta time:not(:first-child) {
+  padding-left: .8em;
+  border-left: 1px solid var(--rule);
+  line-height: 1;
+}
+.actions {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  border-top: 1px solid color-mix(in srgb, var(--rule) 66%, transparent);
+}
+.tools {
+  gap: 0;
+  margin-left: auto;
+}
+.discussion, .source {
+  min-height: 44px;
+  min-width: 44px;
+  font-weight: 550;
+}
+.source {
+  color: var(--accent);
+  font-weight: 620;
+}
+.source svg { transform: rotate(-90deg); }
+.discussion { overflow-wrap: anywhere; }
+.discussion svg { flex: none; }
+.publisher:hover, .discussion:hover, .source:hover, .via:hover {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: .22em;
+}
+.disclosure[open] { flex-basis: 100%; }
+/* Keep both save controls in the same row as a long HN comment label. */
+.actions:has(.disclosure:not([open])) { flex-wrap: nowrap; }
+.disclosure, .tools { flex-shrink: 0; }
+.disclosure + .discussion { overflow-wrap: normal; }
+@media (max-width: 360px) {
+  .actions:has(.disclosure) { column-gap: .5em; }
+  .disclosure + .discussion { font-size: min(var(--fs-meta), 13px); }
+}

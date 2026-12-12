@@ -6,6 +6,7 @@ import type { CategoryId, FeedItem } from "../types";
 import { readCachedRssDocument, readRssDocument } from "../rss-fetch";
 import { attachHealth, healthDetail, sourceHealth } from "../source-health";
 import { canonicalUrl } from "../stories";
+import { rssThumbnail, type RssImageFields } from "./images";
 
 export interface RssFeedDef {
   label: string;
@@ -69,7 +70,7 @@ export const isSiteWideOutlet = (label: string): boolean => SITE_WIDE_LABELS.has
 
 // Custom fields expose media thumbnails (attrs land under `$` in rss-parser)
 // and full article bodies (content:encoded) for read-time estimation.
-const parser = new Parser({
+const parser = new Parser<object, RssImageFields>({
   xml2js: {
     // rss-parser calls toISOString directly for Atom dates. Neutralize an
     // invalid date before that call so only this entry is dropped by recency.
@@ -80,7 +81,7 @@ const parser = new Parser({
   customFields: {
     item: [
       ["media:content", "mediaContent", { keepArray: true }],
-      ["media:thumbnail", "mediaThumbnail"],
+      ["media:thumbnail", "mediaThumbnail", { keepArray: true }],
       ["content:encoded", "contentEncoded"],
     ],
   },
@@ -118,32 +119,6 @@ function estimateReadMinutes(item: { contentEncoded?: string; content?: string }
   const words = stripHtml(raw).split(/\s+/).filter(Boolean).length;
   if (words < MIN_FULLTEXT_WORDS) return undefined;
   return Math.max(1, Math.round(words / READ_WPM));
-}
-
-interface MediaAttrs {
-  $?: { url?: string; medium?: string; type?: string };
-}
-
-function extractThumbnail(item: {
-  enclosure?: { url?: string; type?: string };
-  mediaThumbnail?: MediaAttrs;
-  mediaContent?: MediaAttrs[];
-}): string | undefined {
-  const candidates: Array<string | undefined> = [];
-  const enc = item.enclosure;
-  if (
-    enc?.url &&
-    (enc.type?.startsWith("image/") || /\.(jpe?g|png|webp|gif)(\?|$)/i.test(enc.url))
-  ) {
-    candidates.push(enc.url);
-  }
-  candidates.push(item.mediaThumbnail?.$?.url);
-  for (const mc of item.mediaContent ?? []) {
-    if (mc?.$?.medium === "image" || mc?.$?.type?.startsWith("image/")) {
-      candidates.push(mc.$.url);
-    }
-  }
-  return candidates.find((c) => typeof c === "string" && c.length <= 2048 && c.startsWith("https://"));
 }
 
 /**
@@ -233,13 +208,13 @@ export async function fetchRss(
             title: truncate(headline.title, 500),
             url: item.link as string,
             ...(article ? { externalUrl: article } : {}),
-            thumbnail: extractThumbnail(item as Parameters<typeof extractThumbnail>[0]),
+            thumbnail: rssThumbnail(item),
             author: (headline.credit ? truncate(headline.credit, 120) : undefined)
               ?? normalizeRssAuthor(item.creator) ?? normalizeRssAuthor((item as { author?: unknown }).author),
             timestamp: new Date(time).toISOString(),
             excerpt: excerpt ? truncate(excerpt, 280) : undefined,
             sourceMeta: feedLabel,
-            readMinutes: f.aggregator ? undefined : estimateReadMinutes(item as { contentEncoded?: string; content?: string }),
+            readMinutes: f.aggregator ? undefined : estimateReadMinutes(item),
           };
         });
       const status = Date.now() - Date.parse(fetchedAt) >= 300_000 ? "stale" : "ok";

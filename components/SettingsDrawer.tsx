@@ -50,7 +50,7 @@ export default function SettingsDrawer({ open, onClose, prefs, setPrefs, onAddFe
         </section>
 
         <section className="settings-section" aria-labelledby="feeds-title">
-          <div><h3 id="feeds-title">Sources & refresh</h3><p className="settings-hint mt-1">Choose your Deck columns. AI on X visibility also applies to the homepage.</p></div>
+          <div><h3 id="feeds-title">Sources & refresh</h3><p className="settings-hint mt-1">Choose and arrange the sources in your Deck.</p></div>
           <label className="settings-row"><span className="font-medium">Auto-refresh</span><select className="reader-input" value={prefs.refreshMs} onChange={(e) => setPrefs((p) => ({ ...p, refreshMs: Number(e.target.value) }))}>{REFRESH_OPTIONS.map((option) => <option key={option.ms} value={option.ms}>{option.ms ? `Every ${option.label}` : "Off"}</option>)}</select></label>
           <p className="settings-hint">Refresh pauses while this tab is in the background. X embeds follow X’s own refresh behavior.</p>
           <label className="settings-row"><span className="font-medium">Deck sorting</span><select className="reader-input" value={prefs.sortMode} onChange={(e) => setPrefs((p) => ({ ...p, sortMode: e.target.value as Prefs["sortMode"] }))}>{SORT_OPTIONS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}</select></label>

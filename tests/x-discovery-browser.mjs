@@ -55,12 +55,14 @@ async function setup({ blockWidgets = false, empty = false, blockStorage = false
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto(appUrl);
+  await page.goto(new URL("/deck?cat=trending", appUrl).href);
+  await page.getByRole("group", { name: "Deck sources" }).getByRole("button", { name: "AI on X", exact: true }).click();
   const panel = page.getByRole("region", { name: "X discoveries", exact: true });
   const column = page.getByRole("region", { name: "AI on X column", exact: true });
   const refresh = column.getByRole("button", { name: "Refresh AI on X", exact: true });
   await refresh.waitFor();
-  await page.getByRole("button", { name: "Jump to X column", exact: true }).click();
+  await panel.waitFor();
+  if (!empty) await panel.locator("article").first().waitFor();
   return { context, page, panel, column, refresh, state };
 }
 
@@ -75,7 +77,7 @@ try {
   const { context, page, panel, column, refresh, state } = await setup();
   assert.equal(await panel.locator("article").count(), 2, "automatic discoveries show without handles");
   assert.equal(await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "X", exact: true }).count(), 0, "X has no separate navigation tab");
-  assert.equal(await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Brief", exact: true }).getAttribute("aria-current"), "page", "automatic X appears on the default homepage");
+  assert.equal(await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Deck", exact: true }).getAttribute("aria-current"), "page", "automatic X appears within the Deck");
   const firstDiscovery = panel.locator("article").first();
   assert.equal(await firstDiscovery.getByRole("heading").innerText(), "AI model release with a useful demo");
   assert.equal(await firstDiscovery.locator("details[data-story-details]").getAttribute("open"), null, "story Details start collapsed");
@@ -135,18 +137,14 @@ try {
 
   for (const width of [320, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 844 });
-    if (width < 1024) await page.getByRole("button", { name: "Jump to X column", exact: true }).click();
     const xColumn = page.getByRole("region", { name: "AI on X column", exact: true });
-    await release.getByRole("button", { name: "Load post from X", exact: true }).evaluate((element) => {
-      const scroller = element.closest(".feed-scroll");
-      if (!scroller) return;
-      const scrollerBounds = scroller.getBoundingClientRect();
-      const bounds = element.getBoundingClientRect();
-      if (bounds.bottom > scrollerBounds.bottom) scroller.scrollTop += bounds.bottom - scrollerBounds.bottom;
-      else if (bounds.top < scrollerBounds.top) scroller.scrollTop += bounds.top - scrollerBounds.top;
-    });
-    const layout = await page.evaluate(() => ({ bodyWidth: document.body.scrollWidth, innerWidth, rootX: window.scrollX, rootOverflowX: getComputedStyle(document.documentElement).overflowX }));
-    assert.ok(layout.bodyWidth <= layout.innerWidth && layout.rootX === 0 && layout.rootOverflowX === "clip", `discovery fits ${width}px: ${JSON.stringify(layout)}`);
+    await release.getByRole("button", { name: "Load post from X", exact: true }).scrollIntoViewIfNeeded();
+    const layout = await page.evaluate(() => ({
+      bodyWidth: document.body.scrollWidth, rootWidth: document.documentElement.scrollWidth, innerWidth, rootX: window.scrollX,
+      rootHeight: document.documentElement.scrollHeight, innerHeight, rootY: window.scrollY,
+    }));
+    assert.ok(layout.bodyWidth <= layout.innerWidth && layout.rootWidth <= layout.innerWidth && layout.rootX === 0, `discovery fits ${width}px: ${JSON.stringify(layout)}`);
+    assert.ok(layout.rootHeight <= layout.innerHeight && layout.rootY === 0, `X post actions leave the Deck viewport fixed at ${width}px`);
     const columnBounds = await xColumn.boundingBox();
     assert.ok(columnBounds.x >= -1 && columnBounds.x + columnBounds.width <= width + 1, `X column is visible at ${width}px`);
     for (const name of ["Load post from X", "Saved"]) {
@@ -154,17 +152,16 @@ try {
       assert.ok(bounds && bounds.height >= 44 && bounds.width >= 44, `${name} meets touch target at ${width}`);
     }
     if ([390, 1440].includes(width)) {
-      await xColumn.locator("[data-x-scroll]").evaluate((element) => { element.scrollTop = 0; });
+      await page.locator('[data-feed-id="x-discovery"]').evaluate((column) => { column.scrollTop = 0; });
       const headerBounds = await xColumn.locator(".col-header").boundingBox();
       const titleBounds = await release.getByRole("heading").boundingBox();
-      assert.equal(headerBounds.height, 44, "X uses the standard 44px column header");
+      assert.equal(headerBounds.height, 56, "X uses the standard Deck column header");
       assert.ok(titleBounds.y >= headerBounds.y + headerBounds.height && titleBounds.y - headerBounds.y < 200, `the first headline remains near the header at ${width}px`);
       await page.screenshot({ path: join(tmpdir(), `gcdsignal-x-discovery-${width}.png`) });
     }
   }
   await page.setViewportSize({ width: 390, height: 844 });
-  // Both columns fit on desktop. Select X on the phone before opening a post.
-  await page.getByRole("button", { name: "Jump to X column", exact: true }).click();
+  await column.waitFor();
   const previewButton = release.getByRole("button", { name: "Load post from X", exact: true });
   await previewButton.click();
   const dialog = page.getByRole("dialog", { name: "X post preview", exact: true });

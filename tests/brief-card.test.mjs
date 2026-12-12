@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { load } from "./load-ts.mjs";
-const { briefAttribution, briefCard, originLabel } = load("../lib/brief-card.ts");
+const { briefAttribution, briefCard, originLabel, otherReport } = load("../lib/brief-card.ts");
 const { decodeEntities, excerptMarkup, stripHtml } = load("../lib/fetch-helpers.ts");
 const excerptText = (html) => stripHtml(excerptMarkup(html));
 
@@ -19,6 +19,8 @@ test("a shared link with no text borrows a publisher's summary and credits that 
   assert.equal(card.publishers, 2);
   assert.deepEqual(card.points, { count: 950, platform: "hackernews" });
   assert.equal(card.comments, 781);
+  assert.equal(otherReport([shared, thread]), undefined);
+  assert.equal(otherReport([shared, thread, report]), report);
 });
 
 test("a publisher's own excerpt stays with its headline", () => {
@@ -85,4 +87,20 @@ test("excerpt text drops image captions and link-only list items but keeps prose
 test("common named entities decode once; unknown and escaped names stay as written", () => {
   assert.equal(decodeEntities("Caf&eacute; &mdash; &ldquo;AI&rdquo; &hellip; &euro;5 &Uuml;ber&nbsp;fast"), "Café — “AI” … €5 Über fast");
   assert.equal(decodeEntities("&amp;mdash; &bogus; AT&T; R&D"), "&mdash; &bogus; AT&T; R&D");
+});
+
+test("a feed's author search links are skipped in favor of a credited report", () => {
+  const first = item("journal", { excerpt: "- Writer — Search author on: — PubMed Google Scholar", sourceMeta: "Journal" });
+  const other = item("report", { excerpt: "New research on language models.", sourceMeta: "Reporter" });
+  assert.equal(briefCard(story([first])).excerpt, undefined);
+  assert.deepEqual(briefCard(story([first, other])).excerpt, { text: other.excerpt, credit: "Reporter" });
+  assert.match(first.excerpt, /PubMed/);
+});
+
+test("video summaries skip sponsor leads while retaining reporting and the original description", () => {
+  const promo = item("promo", { source: "youtube", excerpt: "Get started with our offer for free: https://example.org" });
+  const report = item("video", { source: "youtube", excerpt: "An overview of research sponsored by the lab." });
+  assert.equal(briefCard(story([promo])).excerpt, undefined);
+  assert.equal(briefCard(story([report])).excerpt.text, report.excerpt);
+  assert.match(promo.excerpt, /example\.org/);
 });

@@ -49,7 +49,7 @@ export default function StatusBar({
     return () => clearInterval(id);
   }, []);
 
-  const entries = items.map((it) => ({ id: it.id, label: itemLabel(it), h: health.get(it.id) }));
+  const entries = items.map((it) => ({ id: it.id, label: itemLabel(it), h: health.get(it.id) })).filter((entry) => entry.h);
   const statuses = entries.map((e) => e.h?.status ?? "idle");
   const overall: HealthStatus = statuses.includes("error")
     ? "error"
@@ -67,7 +67,7 @@ export default function StatusBar({
 
   return (
     <footer
-      className="relative z-20 flex shrink-0 items-center gap-x-3 border-t border-zinc-200 px-4 py-1 text-xs text-zinc-600 dark:border-zinc-800 dark:text-zinc-400"
+      className="deck-status mx-auto flex w-full max-w-[1360px] flex-wrap items-center gap-x-3 border-t border-[var(--rule)] px-4 text-xs text-[var(--secondary)] sm:px-6"
       aria-label="Deck status"
     >
       <span className={`flex items-center gap-1.5 font-medium ${meta.text}`}>
@@ -75,7 +75,7 @@ export default function StatusBar({
         {meta.label}
       </span>
       <span className="hidden sm:inline">
-        {okSources} of {entries.length} sources
+        {okSources} of {entries.length} loaded sources
       </span>
       <span className="tabular-nums">{itemTotal} items</span>
       {oldestFetch && (
@@ -85,7 +85,7 @@ export default function StatusBar({
         <span className="hidden tabular-nums md:inline">Next refresh in {mmss(nextIn)}</span>
       )}
 
-      <span className="ml-auto hidden items-center gap-1.5 md:flex" aria-hidden="true">
+      <span className="ml-auto hidden max-w-36 flex-wrap items-center gap-1.5 md:flex" aria-hidden="true">
         {entries.map((e) => (
           <span
             key={e.id}

@@ -1,5 +1,6 @@
 import { fetchJson, truncate, USER_AGENT } from "../fetch-helpers";
 import type { FeedItem } from "../types";
+import { thumbnailUrl } from "./images";
 
 interface BskyPost {
   uri: string;
@@ -20,9 +21,7 @@ interface BskyPost {
  *  no thumbnail on anything unexpected, never throw. */
 function bskyThumb(p: BskyPost): string | undefined {
   const candidate = p.embed?.images?.[0]?.thumb ?? p.embed?.external?.thumb;
-  return typeof candidate === "string" && candidate.startsWith("https://")
-    ? candidate
-    : undefined;
+  return thumbnailUrl(candidate);
 }
 
 // Bluesky's anonymous AppView hosts are WAF-blocked from datacenter ranges

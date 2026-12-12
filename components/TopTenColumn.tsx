@@ -4,22 +4,20 @@ import { useEffect, useRef } from "react";
 import { clearHealth, reportHealth } from "@/lib/feed-health";
 import { timeAgo } from "@/lib/fetch-helpers";
 import { selectItems } from "@/lib/curation";
-import { publisher } from "@/lib/stories";
+import { originLabel } from "@/lib/brief-card";
+import { SOURCE_LABELS } from "@/lib/feeds";
 import { usePrefs } from "@/lib/use-prefs";
 import { useReading } from "./ReadingContext";
 import { useBrief } from "@/lib/use-brief";
-import { COLUMN_SHELL } from "./column-shell";
+import { COLUMN_SHELL, columnViewport } from "./column-shell";
 import ColumnHeader from "./ColumnHeader";
-import { CommentIcon, TrophyIcon } from "./icons";
+import { ChevronDownIcon, CommentIcon, TrophyIcon } from "./icons";
+import { FEED_CARD_TITLE_CLASS, feedCardRowClassName, formatFeedCount } from "./feed-card-style";
+import styles from "./FeedCard.module.css";
 import SourceIcon from "./SourceIcon";
 import QueueButton from "./QueueButton";
 
 const MANUAL_COOLDOWN_MS = 30_000;
-
-function formatCount(n: number): string {
-  if (n >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k`;
-  return String(n);
-}
 
 export default function TopTenColumn({
   refreshKey,
@@ -32,7 +30,10 @@ export default function TopTenColumn({
 }) {
   const { prefs } = usePrefs();
   const read = useReading();
-  const { data, status, error, refetch } = useBrief(refreshKey);
+  const section = useRef<HTMLElement>(null);
+  const { data, status, error, refetch, pending, apply } = useBrief(
+    refreshKey, 24, () => (columnViewport(section.current)?.scrollTop ?? 0) > 80
+  );
 
   const cooldownRef = useRef(0);
   const manualRefresh = () => {
@@ -46,7 +47,6 @@ export default function TopTenColumn({
     if (!members.length) return [];
     return [{ ...story, title: members[0].title, url: members[0].externalUrl ?? members[0].url, members,
       sources: [...new Set(members.map((m) => m.source))],
-      publishers: [...new Set(members.map(publisher))],
       comments: members.reduce((sum, m) => sum + (m.comments ?? 0), 0),
     }];
   });
@@ -63,16 +63,7 @@ export default function TopTenColumn({
   useEffect(() => () => clearHealth("top10"), []);
 
   return (
-    <section className={COLUMN_SHELL}>
-      <div
-        aria-hidden
-        className="h-[2px] shrink-0"
-        style={{
-          background:
-            "linear-gradient(90deg, rgb(245 158 11 / 0.6), rgb(245 158 11 / 0.08) 70%, transparent)",
-        }}
-      />
-
+    <section ref={section} className={COLUMN_SHELL}>
       <ColumnHeader icon={<TrophyIcon className="h-4 w-4 text-amber-500" />} label="Daily Top 10" health={health}
         title={`Daily Top 10 · ${dateLabel}`} count={status === "ok" ? count : undefined} countTitle={`${count} stories`}
         onRefresh={manualRefresh} refreshing={status === "loading"} extraAction={headerAction} dragHandleProps={dragHandleProps} />
@@ -83,7 +74,13 @@ export default function TopTenColumn({
         </div>
       )}
 
-      <div className="feed-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div className="feed-scroll">
+        {pending && <div className="pointer-events-none sticky top-16 z-10 flex justify-center">
+          <button className="pointer-events-auto action-button reader-primary shadow-md" onClick={() => {
+            apply();
+            columnViewport(section.current)?.scrollTo({ top: 0, behavior: "instant" });
+          }}>Show updated stories</button>
+        </div>}
         {status === "loading" && (
           <div className="space-y-4 p-3" aria-label="Loading">
             <p className="text-[length:var(--fs-ui-sm)] text-zinc-500 dark:text-zinc-400">Clustering stories across sources…</p>
@@ -123,61 +120,37 @@ export default function TopTenColumn({
             <article
               key={story.id}
               tabIndex={-1}
-              className="card-enter group border-b border-black/[0.05] px-3 py-3 transition-colors last:border-b-0 hover:bg-black/[0.03] focus:outline-none focus:ring-1 focus:ring-inset focus:ring-teal-500/60 dark:border-white/[0.05] dark:hover:bg-white/[0.035]"
+              className={feedCardRowClassName(prefs.density === "compact")}
             >
-              <div className="flex gap-2.5">
-                <span
-                  className={`w-5 shrink-0 pt-px text-right text-[15px] tabular-nums text-amber-500 ${
-                    i < 3 ? "font-extrabold" : "font-bold"
-                  }`}
-                >
-                  {i + 1}
+              <div className="flex items-start gap-2.5">
+                <span className="font-mono text-[length:var(--fs-title)] font-semibold text-[var(--accent)]">
+                  {String(i + 1).padStart(2, "0")}
                 </span>
-                <div className="min-w-0 flex-1">
-                  <a
-                    href={story.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="block text-[length:var(--fs-title)] font-medium leading-snug tracking-[-0.01em] text-zinc-900 transition-colors visited:text-zinc-400 group-hover:text-teal-700 dark:text-zinc-100 dark:visited:text-zinc-500 dark:group-hover:text-teal-300"
-                  >
-                    {story.title}
+                <a href={story.url} target="_blank" rel="noopener noreferrer" className={FEED_CARD_TITLE_CLASS}>
+                  {story.title}
+                </a>
+              </div>
+              <div className={`${styles.meta} mt-1`}>
+                <span className={styles.publisher}>
+                  <span>{originLabel(story.members[0])}</span>
+                </span>
+                <span className={styles.stat} title={story.sources.map(source => SOURCE_LABELS[source]).join(", ")}>
+                  {story.sources.map(source => <SourceIcon key={source} source={source} className="size-3" />)}
+                </span>
+                <time dateTime={story.timestamp} title={new Date(story.timestamp).toLocaleString()}>{timeAgo(story.timestamp)}</time>
+              </div>
+              <div className={styles.actions}>
+                <button className={styles.source} aria-haspopup="dialog" onClick={() => read(story.members)}>
+                  Sources <ChevronDownIcon />
+                </button>
+                {story.comments > 0 && (
+                  <a href={story.discussUrl ?? story.url} target="_blank" rel="noopener noreferrer" className={styles.discussion}
+                    title="Open discussion" aria-label={`${story.comments} total comments across sources`}>
+                    <CommentIcon className="size-3.5" />{formatFeedCount(story.comments)}
                   </a>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[length:var(--fs-meta)]">
-                    <span
-                      className="inline-flex items-center gap-1.5"
-                      title={`Covered by ${story.sources.length} source${story.sources.length > 1 ? "s" : ""}`}
-                    >
-                      {story.sources.map((s) => (
-                        <SourceIcon key={s} source={s} className="h-3 w-3" />
-                      ))}
-                    </span>
-                    {typeof story.comments === "number" && story.comments > 0 && (
-                      <a
-                        href={story.discussUrl ?? story.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title="Open discussion"
-                        className="inline-flex items-center gap-1 font-medium tabular-nums text-zinc-500 hover:text-teal-700 dark:text-zinc-400 dark:hover:text-teal-300"
-                      >
-                        <CommentIcon className="h-3 w-3" />
-                        {formatCount(story.comments)}
-                      </a>
-                    )}
-                    <span className="tabular-nums text-zinc-500 dark:text-zinc-400">
-                      {timeAgo(story.timestamp)}
-                    </span>
-                  </div>
-                  <div className="flex items-start gap-2">
-                    <details data-story-details className="min-w-0 flex-1 text-[length:var(--fs-meta)] text-zinc-600 dark:text-zinc-400">
-                      <summary className="story-details-summary" aria-label={`Details for ${story.title}`}>Details</summary>
-                      <div className="story-details-body">
-                        <button className="story-action" onClick={() => read(story.members)}>{story.members.length} {story.members.length === 1 ? "source" : "sources"} & discussion</button>
-                      </div>
-                    </details>
-                    <div className="flex shrink-0 items-center">
-                      <QueueButton variant="icon" id={`feed:${story.id}`} title={story.title} url={story.primaryUrl ?? story.url} source="Daily Top 10" />
-                    </div>
-                  </div>
+                )}
+                <div className={styles.tools}>
+                  <QueueButton variant="icon" id={`feed:${story.id}`} title={story.title} url={story.primaryUrl ?? story.url} source="Daily Top 10" />
                 </div>
               </div>
             </article>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { scrollColumnInRail, scrollItemInColumn } from "./scroll-rail";
+
 
 /**
  * Vim-style deck navigation, driven off the DOM so nothing threads through
@@ -54,27 +54,35 @@ function focusedCard(): HTMLElement | null {
   return a instanceof HTMLElement && a.matches("article[tabindex]") ? a : null;
 }
 
-function markActive(index: number, scroll: boolean) {
+function reveal(card: HTMLElement) {
+  card.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+}
+
+function markActive(index: number) {
   const cols = columns();
   if (!cols.length) return;
   activeColumn = Math.max(0, Math.min(cols.length - 1, index));
   cols.forEach((c, i) => c.toggleAttribute("data-active-col", i === activeColumn));
-  if (scroll) {
-    const column = cols[activeColumn];
-    scrollColumnInRail(column.closest<HTMLElement>(".deck-scroll"), column, "nearest");
-  }
 }
 
 function moveColumn(delta: number) {
   const cols = columns();
   if (!cols.length) return;
   const from = Math.min(activeColumn, cols.length - 1);
-  markActive(from + delta, true);
+  if (from + delta < 0 || from + delta >= cols.length) {
+    if (!document.querySelector('[data-focus-mode="true"]')) {
+      const all = [...document.querySelectorAll<HTMLElement>("[data-feed-id]")];
+      const id = all[all.indexOf(cols[from]) + delta]?.dataset.feedId;
+      if (id) window.dispatchEvent(new CustomEvent("deck-source", { detail: id }));
+    }
+    return;
+  }
+  markActive(from + delta);
   // Carry card focus into the new column so the next j/k feels continuous.
   const cards = cardsIn(cols[activeColumn]);
   if (focusedCard() && cards[0]) {
     cards[0].focus({ preventScroll: true });
-    scrollItemInColumn(cards[0]);
+    reveal(cards[0]);
   }
 }
 
@@ -90,8 +98,8 @@ function moveCard(delta: number) {
   idx = Math.max(0, Math.min(cards.length - 1, idx));
   const card = cards[idx];
   card.focus({ preventScroll: true });
-  scrollItemInColumn(card);
-  markActive(activeColumn, false);
+  reveal(card);
+  markActive(activeColumn);
 }
 
 function clickIn(root: HTMLElement | null, selector: string) {
@@ -151,7 +159,7 @@ export function useHotkeys(handlers: HotkeyHandlers) {
       const col = (e.target as Element | null)?.closest?.("[data-feed-id]");
       if (!col) return;
       const idx = columns().indexOf(col as HTMLElement);
-      if (idx !== -1) markActive(idx, false);
+      if (idx !== -1) markActive(idx);
     };
     window.addEventListener("keydown", onKey);
     document.addEventListener("focusin", onFocusIn);

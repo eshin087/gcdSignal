@@ -102,6 +102,9 @@ function ReaderShell({ children }: { children: React.ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [view, category]);
   const queue = useReadingQueue();
 
   // Session-only search query, debounced so columns don't filter per keystroke.
@@ -218,20 +221,18 @@ function ReaderShell({ children }: { children: React.ReactNode }) {
   );
   useHotkeys(hotkeyHandlers);
 
-  const showX = !hidden.includes("x-discovery");
   const state: DashboardState = useMemo(() => ({
     category,
     refreshKey: refresh.key,
     queryInput,
     query,
     setQueryInput: changeQuery,
-    showX,
     deckItems,
     visibleFeeds,
     sortMode: prefs.sortMode,
     onReorder: handleReorder,
     onFocusChange: setFocusMode,
-  }), [category, refresh.key, queryInput, query, changeQuery, showX, deckItems, visibleFeeds, prefs.sortMode, handleReorder]);
+  }), [category, refresh.key, queryInput, query, changeQuery, deckItems, visibleFeeds, prefs.sortMode, handleReorder]);
 
   // Command palette — built from the current state each render (cheap).
   const commands: Command[] = [
@@ -305,6 +306,7 @@ function ReaderShell({ children }: { children: React.ReactNode }) {
 
   return (
     <ReadingProvider>
+      {view !== "deck" && <BackToTop />}
       <div hidden={focusMode} className="contents"><Header
         category={category}
         view={view}
@@ -329,7 +331,7 @@ function ReaderShell({ children }: { children: React.ReactNode }) {
         refreshMs={prefs.refreshMs}
         onOpenHelp={() => setHelpOpen(true)}
         onOpenPalette={() => setPaletteOpen(true)}
-      /> : <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-zinc-200 px-4 py-1 text-xs text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
+      /> : <footer className="reader-footer">
         <span>Library saved in this browser</span>
         <div className="flex gap-2"><button className="action-button" onClick={() => setHelpOpen(true)} aria-label="Keyboard shortcuts">?</button><button className="action-button" onClick={() => setPaletteOpen(true)} aria-label="Open command palette" title="Commands (Ctrl or Cmd + K)">Commands</button></div>
       </footer>}</div>
@@ -356,4 +358,19 @@ function ReaderShell({ children }: { children: React.ReactNode }) {
       {queueOpen && <ReadingQueue open={queueOpen} onClose={() => setQueueOpen(false)} />}
     </ReadingProvider>
   );
+}
+
+function BackToTop() {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    const update = () => setShow(window.scrollY > window.innerHeight);
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, []);
+  if (!show) return null;
+  return <button className="back-top" title="Back to top" aria-label="Back to top" onClick={() => {
+    window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+    document.querySelector<HTMLElement>(".wordmark")?.focus({ preventScroll: true });
+  }}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m5 11 7-7 7 7M12 4v16"/></svg></button>;
 }

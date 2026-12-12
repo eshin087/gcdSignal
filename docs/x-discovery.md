@@ -1,16 +1,13 @@
 # Automatic X discovery
 
-The accepted direction is a smaller selection from public sources that link to
-X posts. AI on X is a default homepage column beside the Brief, not a separate
-page or main-navigation tab. Discover shows automatically; saved profiles,
-lists and posts stay under Saved sources inside the column.
+AI on X is a Deck source after AI News by default. It gathers public links to
+X posts. Saved profiles, lists and posts stay under Saved sources in the
+column. Brief uses the full page for its stories.
 
-Wide screens show both home columns together. Narrow screens keep full-width
-columns with horizontal swiping and labeled jump controls. Deck also includes
-AI on X after AI News by default, with hide, reorder and focus controls. The
-Settings visibility toggle applies to both home and Deck. Preferences v9 map
-the retired X-page setting to Brief and preserve saved links and other choices;
-v10 makes 4chan opt-in independently of X.
+Select AI on X from the Deck source picker. Settings controls its visibility
+and order. Focus opens the source on its own. Preferences v9 mapped the
+retired X page to Brief and preserved saved links and other choices.
+Version 10 makes 4chan opt-in independently of X.
 X covers All AI with its own text/date filters, independent of the Brief/Deck
 topic and Builder filters.
 

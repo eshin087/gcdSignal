@@ -38,6 +38,8 @@ function briefFixture(url) {
     schemaVersion: 2, phase: all ? "all" : "primary", windowHours: Number(url.searchParams.get("window")), fetchedAt: now(), health: health(all),
     top10: Array.from({ length: 10 }, (_, i) => {
       const item = storyItem("rss", i, category);
+      if (i === 0) item.thumbnail = "https://media.example/news.jpg";
+      if (i === 1) item.thumbnail = "https://media.example/blocked.jpg";
       const discussion = { ...item, id: "hn-" + item.id, source: "hackernews", url: `https://news.ycombinator.com/item?id=${generation}000${i}`, externalUrl: item.url };
       return { id: `qa-story-${generation}-${i}`, title: item.title, url: item.url, sources: all ? ["rss", "hackernews"] : ["rss"], timestamp: item.timestamp, firstPublishedAt: item.timestamp, members: all ? [item, discussion] : [item], publishers: ["rss.example"], platforms: all ? ["hackernews"] : [], reasons: ["Recent substantive reporting", "One reporting publisher; social links are additional circulation"] };
     }),
@@ -50,6 +52,9 @@ async function setup(prefs) {
   }, prefs);
   await context.route("**/*", async (route) => {
     const url = new URL(route.request().url());
+    if (url.href === "https://media.example/news.jpg") return route.fulfill({
+      contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="orange"/></svg>',
+    });
     if (url.origin !== new URL(appUrl).origin) { external.push(url.href); return route.abort(); }
     if (!url.pathname.startsWith("/api/")) return route.continue();
     requests.push(url.href);
@@ -92,13 +97,89 @@ async function assertNoPageOverflow(page, width, label) {
     return {
       innerWidth,
       bodyWidth: document.body.scrollWidth,
+      availableWidth: document.body.clientWidth,
       currentX,
-      rootOverflowX: getComputedStyle(document.documentElement).overflowX,
+      rootWidth: document.documentElement.scrollWidth,
     };
   });
-  assert.ok(layout.bodyWidth <= layout.innerWidth, `${label}: page body fits at ${width}: ${JSON.stringify(layout)}`);
-  assert.equal(layout.rootOverflowX, "clip", `${label}: the root clips unintended overflow at ${width}`);
+  assert.ok(layout.bodyWidth <= layout.availableWidth, `${label}: content fits inside the scrollbar gutter at ${width}: ${JSON.stringify(layout)}`);
+  assert.ok(layout.rootWidth <= layout.innerWidth, `${label}: document fits at ${width}: ${JSON.stringify(layout)}`);
   assert.equal(layout.currentX, 0, `${label}: column controls did not shift the document sideways at ${width}: ${JSON.stringify(layout)}`);
+}
+async function selectSource(page, name) {
+  const sources = page.getByRole("group", { name: "Deck sources" });
+  await sources.getByRole("button", { name, exact: true }).click();
+  await sources.getByRole("button", { name, pressed: true, exact: true }).waitFor();
+}
+
+async function assertDeckViewport(page) {
+  const layout = await page.evaluate(() => ({
+    height: innerHeight, content: document.documentElement.scrollHeight, x: scrollX, y: scrollY,
+  }));
+  assert.ok(layout.content <= layout.height && layout.y === 0 && layout.x === 0,
+    `the Deck fits the viewport with no page scrolling: ${JSON.stringify(layout)}`);
+}
+
+async function assertDeckFlow(page, width) {
+  const expected = width >= 1100 ? 3 : width >= 744 ? 2 : 1;
+  await page.waitForFunction((count) => [...document.querySelectorAll(".deck-scroll [data-feed-id]")]
+    .filter((element) => element.getClientRects().length).length === count, expected);
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await assertNoPageOverflow(page, width, "Deck");
+  await assertDeckViewport(page);
+  const columns = await page.locator(".deck-scroll [data-feed-id]:visible").evaluateAll((elements) =>
+    elements.map((element) => {
+      const { left, right, top, bottom } = element.getBoundingClientRect();
+      return { left, right, top, bottom, id: element.dataset.feedId, overflow: getComputedStyle(element).overflowY,
+        extraWidth: element.scrollWidth - element.clientWidth, extraHeight: element.scrollHeight - element.clientHeight };
+    }).sort((a, b) => a.left - b.left));
+  for (const [index, column] of columns.entries()) {
+    assert.ok(column.left >= (columns[index - 1]?.right ?? 0) - 1 && column.right <= width + 1,
+      `Deck columns fit side by side at ${width}: ${JSON.stringify(columns)}`);
+    assert.ok(column.top >= 0 && column.bottom <= page.viewportSize().height + 1 && column.bottom > column.top,
+      `visible Deck column fits vertically at ${width}: ${JSON.stringify(column)}`);
+    assert.ok(column.extraWidth <= 1, `${column.id} has no horizontal overflow at ${width}`);
+    assert.equal(column.overflow, "auto", `${column.id} only scrolls if its content overflows`);
+  }
+  const scrollers = await page.locator('.deck-scroll, .deck-scroll *, [aria-label="Deck sources"], [aria-label="Deck sources"] *')
+    .evaluateAll((elements) => elements.filter((element) => {
+      if (!element.getClientRects().length) return false;
+      const style = getComputedStyle(element);
+      return style.overflowX === "scroll" || style.overflowY === "scroll"
+        || (style.overflowX === "auto" && element.scrollWidth > element.clientWidth + 1)
+        || (!element.hasAttribute("data-feed-id") && style.overflowY === "auto" && element.scrollHeight > element.clientHeight + 1);
+    }).map((element) => element.outerHTML.slice(0, 120)));
+  assert.deepEqual(scrollers, [], `only feed columns can scroll at ${width}`);
+  return columns;
+}
+
+// Use real wheel input without clicking or focusing the target column.
+async function wheelFeed(page, id, delta, expectMovement = true) {
+  const feed = page.locator(`[data-feed-id="${id}"]`);
+  const bounds = await feed.boundingBox();
+  const header = feed.locator(".col-header");
+  const headerY = (await header.boundingBox()).y;
+  const positions = () => page.locator(".deck-scroll [data-feed-id]:visible").evaluateAll((columns) =>
+    Object.fromEntries(columns.map((element) => [element.dataset.feedId, element.scrollTop])));
+  const before = await positions();
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height * 0.7);
+  await page.mouse.wheel(0, delta);
+  if (expectMovement) {
+    await page.waitForFunction(({ id, start, delta }) => {
+      const column = document.querySelector(`[data-feed-id="${id}"]`);
+      const limit = column.scrollHeight - column.clientHeight;
+      if (Math.abs(delta) >= limit) return Math.abs(column.scrollTop - (delta > 0 ? limit : 0)) <= 1;
+      return (column.scrollTop - start) * delta > 0;
+    }, { id, start: before[id], delta });
+  }
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const after = await positions();
+  for (const key of Object.keys(before)) {
+    if (key !== id || !expectMovement) assert.equal(after[key], before[key], `wheel on ${id} leaves ${key} in place`);
+  }
+  assert.ok(Math.abs((await header.boundingBox()).y - headerY) <= 1, `${id} header stays pinned while reading`);
+  await assertDeckViewport(page);
+  return after[id];
 }
 async function openStoryDetails(article) {
   const details = article.locator("details[data-story-details]");
@@ -114,7 +195,7 @@ async function assertColumnHeadersAtZoomReflow(page, percent) {
   const viewport = { width: Math.round(1440 / scale), height: Math.round(900 / scale) };
   await page.setViewportSize(viewport);
   assert.deepEqual(await page.evaluate(() => ({ width: innerWidth, height: innerHeight })), viewport, `${percent}% zoom-equivalent layout viewport is applied`);
-  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const columns = await assertDeckFlow(page, viewport.width);
   const layouts = await page.locator(".col-header").evaluateAll((headers) => {
     const rect = (element) => {
       const bounds = element.getBoundingClientRect();
@@ -129,7 +210,7 @@ async function assertColumnHeadersAtZoomReflow(page, percent) {
       return [{ label: heading.getAttribute("title") || heading.textContent.trim(), header: rect(header), icon: rect(icon), heading: rect(heading), controls: rect(controls) }];
     });
   });
-  assert.ok(layouts.length >= 3, `${percent}% zoom checks several mounted column headers`);
+  assert.equal(layouts.length, columns.length, `${percent}% zoom checks every visible column header`);
   const tolerance = 2;
   for (const layout of layouts) {
     assert.ok(layout.icon.right <= layout.heading.left + tolerance, `${percent}% ${layout.label}: icon does not overlap heading`);
@@ -177,14 +258,12 @@ async function matchingXColumn(page, { compact = false, label = "default" } = {}
   const xHeader = x.locator(".col-header");
   const rssHeader = rss.locator(".col-header");
   assert.deepEqual(await styles(xHeader, ["height", "padding-left", "padding-right", "border-bottom-color"]), await styles(rssHeader, ["height", "padding-left", "padding-right", "border-bottom-color"]), `${label}: column headers align`);
-  assert.equal((await xHeader.boundingBox()).height, 44, `${label}: X has the standard 44px header`);
+  assert.equal((await xHeader.boundingBox()).height, 56, `${label}: X has the standard 56px header`);
   assert.deepEqual(await styles(xHeader.locator("h2"), ["font-family", "font-size", "font-weight", "line-height", "text-transform", "color"]), await styles(rssHeader.locator("h2"), ["font-family", "font-size", "font-weight", "line-height", "text-transform", "color"]), `${label}: column heading typography matches`);
   await xHeader.locator('.led[aria-label="Status: ok"]').waitFor();
   assert.equal(await xHeader.locator(".rounded-full").count(), 1, `${label}: X has a standard count badge`);
   assert.equal(await xHeader.getByRole("button", { name: "Refresh AI on X", exact: true }).locator("svg").count(), 1, `${label}: refresh is an icon in the header`);
-  const accent = await xHeader.evaluate((element) => { const style = getComputedStyle(element.previousElementSibling); return { height: style.height, background: style.backgroundImage }; });
-  assert.equal(accent.height, "2px", `${label}: X has the same thin accent strip`);
-  assert.notEqual(accent.background, "none");
+
   assert.deepEqual(await styles(xCard, ["padding-top", "padding-bottom", "padding-left", "padding-right", "border-radius", "border-bottom-color"]), await styles(rssCard, ["padding-top", "padding-bottom", "padding-left", "padding-right", "border-radius", "border-bottom-color"]), `${label}: feed row spacing and separators match`);
   const xTitle = xCard.getByRole("heading").locator("a");
   const rssTitle = rssCard.locator("a").first();
@@ -193,7 +272,7 @@ async function matchingXColumn(page, { compact = false, label = "default" } = {}
   const excerpts = xCard.locator("p.line-clamp-2");
   assert.equal(await excerpts.count(), compact ? 0 : 1, `${label}: X respects the shared density setting`);
   if (!compact) assert.deepEqual(await styles(excerpts, ["font-size", "line-height", "-webkit-line-clamp", "color"]), await styles(rssCard.locator("p.line-clamp-2"), ["font-size", "line-height", "-webkit-line-clamp", "color"]), `${label}: excerpts share the two-line preview style`);
-  await x.locator("[data-x-scroll]").evaluate((element) => { element.scrollTop = 0; });
+  await page.locator('[data-feed-id="x-discovery"]').evaluate((column) => { column.scrollTop = 0; });
   const titleBounds = await xTitle.boundingBox();
   const headerBounds = await xHeader.boundingBox();
   assert.ok(titleBounds.y >= headerBounds.y + headerBounds.height && titleBounds.y - headerBounds.y < 200, `${label}: headlines are not pushed down by introductory controls`);
@@ -202,20 +281,29 @@ async function matchingXColumn(page, { compact = false, label = "default" } = {}
 try {
   const { context, page } = await setup();
   await page.goto(appUrl);
-  await page.getByRole("heading", { name: "The essential Brief", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Today in AI", exact: true }).waitFor();
   await page.locator("main article").nth(9).waitFor();
-  const homeX = page.getByRole("region", { name: "AI on X column", exact: true });
-  await homeX.getByRole("region", { name: "X discoveries", exact: true }).waitFor();
-  await homeX.getByRole("heading", { name: "AI model release from public coverage", exact: true }).waitFor();
-  assert.equal(await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "X", exact: true }).count(), 0, "X is a home column, not a separate navigation destination");
+  assert.equal(await page.locator('[data-feed-id="x-discovery"]').count(), 0, "Brief has no X rail");
   assert.equal(await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link").count(), 3, "main navigation contains only Brief, Deck and Library links");
-  assert.ok(requests.some((request) => new URL(request).pathname === "/api/feeds/x-discovery"), "the default homepage automatically requests X discoveries");
+  assert.ok(!requests.some((request) => new URL(request).pathname === "/api/feeds/x-discovery"), "Brief loads no X discovery feed");
   assert.equal(await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Brief", exact: true }).getAttribute("aria-current"), "page");
   assert.equal(await page.locator("main article").count(), 10, "all ten non-builder news stories remain visible by default");
-  const lead = page.locator('main article[data-lead="true"] img');
+  const lead = page.locator('main article[data-lead="true"] img.story-media');
   await lead.evaluate((image) => image.decode());
-  assert.ok((await lead.getAttribute("src")).startsWith("/illustrations/"));
-  assert.equal(await lead.getAttribute("alt"), "", "illustrations do not masquerade as reporting");
+  assert.equal(await lead.getAttribute("src"), "https://media.example/news.jpg");
+  assert.equal(await lead.getAttribute("referrerpolicy"), "no-referrer");
+  const cover = page.locator("main .brief-story").first();
+  assert.equal(await cover.locator(".story-art").getAttribute("href"), await cover.locator("h2 a").getAttribute("href"), "image opens the original in one click");
+  await page.locator("main .brief-story").nth(1).locator(".story-art svg").waitFor();
+  await page.locator("main .brief-story").nth(2).locator(".story-art svg").waitFor();
+  assert.equal(await page.locator("html").evaluate(el => el.classList.contains("dark")), true, "Folio defaults to dark even with a light OS preference");
+  const theme = page.locator(".masthead").getByRole("button", { name: "Switch to light mode" });
+  await theme.click();
+  assert.equal(await page.evaluate(() => localStorage.getItem("gcdsignal:theme")), "light");
+  await page.waitForFunction(() => ["#fff", "#ffffff"].includes(document.querySelector('meta[name="theme-color"]')?.content));
+  await page.locator(".masthead").getByRole("button", { name: "Switch to dark mode" }).click();
+  await page.waitForFunction(() => ["#000", "#000000"].includes(document.querySelector('meta[name="theme-color"]')?.content));
+  assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), "rgb(0, 0, 0)", "the dark page background is black");
   await page.getByText("Partial coverage", { exact: true }).waitFor();
   await page.locator(".coverage-panel summary").click();
   await page.getByText("QA upstream unavailable", { exact: true }).waitFor();
@@ -223,11 +311,7 @@ try {
   assert.ok(requests.some((request) => request.includes("phase=primary") && request.includes("window=24")));
   assert.ok(requests.some((request) => request.includes("phase=all") && request.includes("window=24")));
   assert.equal(external.filter((url) => /(?:twitter|x)\.com/.test(url)).length, 0);
-  const jumpToXForFocus = page.getByRole("button", { name: "Jump to X column", exact: true });
-  await jumpToXForFocus.click();
-  await page.waitForFunction(() => document.querySelector('[data-feed-id="x-discovery"]')?.getBoundingClientRect().left >= -1);
-  const homeLeft = await page.locator(".home-columns").evaluate((element) => element.scrollLeft);
-  const homeFocus = page.getByRole("button", { name: "Focus AI on X", exact: true });
+  const homeFocus = page.getByRole("button", { name: "Focus Brief", exact: true });
   await homeFocus.click();
   const homeExitFocus = page.getByRole("button", { name: "Exit focus", exact: true });
   await homeExitFocus.waitFor();
@@ -235,40 +319,13 @@ try {
   await page.locator("footer").waitFor({ state: "hidden" });
   assert.equal(await homeExitFocus.count(), 1, "home focus exposes one clear exit control");
   assert.equal(await homeExitFocus.evaluate((element) => element === document.activeElement), true, "entering home focus moves keyboard focus to Exit focus");
-  assert.deepEqual(await page.locator("[data-feed-id]:visible").evaluateAll((elements) => elements.map((element) => element.dataset.feedId)), ["x-discovery"], "home focus isolates the selected column");
+  await page.setViewportSize({ width: 768, height: 844 });
   await page.keyboard.press("Escape");
   await homeFocus.waitFor();
   await page.locator(".reader-header").waitFor({ state: "visible" });
   await page.locator("footer").waitFor({ state: "visible" });
-  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Focus AI on X");
-  assert.equal(await homeFocus.evaluate((element) => element === document.activeElement), true, "Escape restores focus to the home entry control");
-  assert.ok(Math.abs(await page.locator(".home-columns").evaluate((element) => element.scrollLeft) - homeLeft) <= 1, "home focus exit restores the horizontal column position");
-  await page.getByRole("button", { name: "Jump to Brief column", exact: true }).click();
-  const briefFocus = page.getByRole("button", { name: "Focus Brief", exact: true });
-  await briefFocus.click();
-  await page.setViewportSize({ width: 768, height: 844 });
-  await page.keyboard.press("Escape");
   await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Focus Brief");
-  assert.equal(await briefFocus.evaluate((element) => element === document.activeElement), true, "Focus returns to the visible Brief control after crossing its responsive breakpoint");
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "Jump to X column", exact: true }).click();
-  await page.getByRole("button", { name: "Focus AI on X", exact: true }).click();
-  await page.keyboard.press("Control+k");
-  const hideFocused = page.getByRole("dialog", { name: "Command palette", exact: true });
-  await hideFocused.getByRole("textbox", { name: "Command", exact: true }).fill("hide ai on x");
-  await hideFocused.getByRole("textbox", { name: "Command", exact: true }).press("Enter");
-  await page.locator('.home-columns [data-feed-id="x-discovery"]').waitFor({ state: "detached" });
-  await page.locator('.home-columns').evaluate((element) => { if (element.parentElement?.dataset.focusMode !== "false") throw new Error("Focus remained active after hiding its source"); });
-  await page.locator(".reader-header").waitFor({ state: "visible" });
-  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Focus Brief");
-  assert.equal(await page.getByRole("button", { name: "Focus Brief", exact: true }).evaluate((element) => element === document.activeElement), true, "hiding the focused X source moves focus to the visible Brief control");
-  await page.keyboard.press("Control+k");
-  const showFocused = page.getByRole("dialog", { name: "Command palette", exact: true });
-  await showFocused.getByRole("textbox", { name: "Command", exact: true }).fill("show ai on x");
-  await showFocused.getByRole("textbox", { name: "Command", exact: true }).press("Enter");
-  await page.getByRole("region", { name: "AI on X column", exact: true }).waitFor();
-  assert.equal(await page.locator('[data-focus-mode="true"]').count(), 0, "re-enabling a hidden focused source does not silently re-enter Focus");
-  await page.getByRole("button", { name: "Jump to Brief column", exact: true }).click();
+  assert.equal(await homeFocus.evaluate((element) => element === document.activeElement), true, "Escape restores focus to the Brief entry control after a resize");
   for (const width of [320, 360, 390, 430, 768, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     const trigger = page.getByRole("button", { name: "Settings", exact: true });
@@ -279,21 +336,10 @@ try {
     assert.ok(Math.abs(bounds.y - logo.y) < 2, `Settings stays in the first row at ${width}`);
     assert.equal(await trigger.locator("svg").count(), 1, "Settings has a visible gear icon");
     await assertNoPageOverflow(page, width, "reader layout");
-    if (width < 1024) {
-      const jumpX = page.getByRole("button", { name: "Jump to X column", exact: true });
-      await touchTarget(jumpX, `Jump to X at ${width}`);
-      await jumpX.click();
-      await page.waitForFunction(() => { const column = document.querySelector('[data-feed-id="x-discovery"]'); const bounds = column?.getBoundingClientRect(); return bounds && bounds.left >= -1 && bounds.right <= innerWidth + 1; });
-      assert.equal(await page.evaluate(() => document.activeElement.id), "home-x", "the X jump transfers keyboard focus to its column");
-      await page.getByRole("button", { name: "Jump to Brief column", exact: true }).click();
-      await page.waitForFunction(() => document.querySelector('main[aria-label="Essential Brief"]').getBoundingClientRect().left >= -1);
-      assert.equal(await page.evaluate(() => document.activeElement.id), "home-brief", "the Brief jump transfers keyboard focus to its column");
-    } else {
-      const briefBounds = await page.getByRole("main", { name: "Essential Brief", exact: true }).boundingBox();
-      const xBounds = await homeX.boundingBox();
-      assert.ok(briefBounds.x >= 0 && xBounds.x >= briefBounds.x + briefBounds.width - 1 && xBounds.x + xBounds.width <= width + 1, "Brief and X are visible side by side on desktop");
-      assert.ok(xBounds.width >= 340 && xBounds.width <= 420, "desktop X remains a readable column");
-    }
+    assert.equal(await page.getByRole("group", { name: "Home columns" }).count(), 0, "Brief has no column switcher");
+    assert.equal(await page.locator('[data-feed-id="x-discovery"]').count(), 0, "X stays off Brief at all widths");
+    const briefBounds = await page.getByRole("main", { name: "Essential Brief", exact: true }).boundingBox();
+    assert.ok(briefBounds.width >= Math.min(width - 64, 1200), `Brief uses the full reading area at ${width}`);
     assert.equal(await page.getByRole("main", { name: "Essential Brief", exact: true }).getByRole("button", { name: "Refresh", exact: true }).count(), 1, `exactly one visible Brief refresh at ${width}`);
     const headerBefore = await page.locator(".reader-header").boundingBox();
     const drawer = await settings(page, true);
@@ -310,25 +356,18 @@ try {
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))));
-  assert.equal(await page.locator(".home-columns").evaluate((rail) => rail.scrollLeft), 0, "desktop to phone resize keeps the Brief in view");
-  await page.waitForFunction(() => {
-    const container = document.querySelector(".home-columns");
-    const briefVisible = container.scrollLeft < container.clientWidth / 2;
-    return document.querySelector('[aria-label="Jump to Brief column"]').getAttribute("aria-pressed") === String(briefVisible)
-      && document.querySelector('[aria-label="Jump to X column"]').getAttribute("aria-pressed") === String(!briefVisible);
-  });
-  await page.getByRole("button", { name: "Jump to Brief column", exact: true }).click();
-  await page.waitForFunction(() => document.querySelector('[aria-label="Jump to Brief column"]').getAttribute("aria-pressed") === "true");
-  assert.equal(await page.getByRole("button", { name: "Jump to X column", exact: true }).getAttribute("aria-pressed"), "false", "jumping after resize highlights the visible Brief column");
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: join(tmpdir(), "gcdsignal-mobile-qa.png") });
   const firstHeadlineY = (await page.locator("main article h2").first().boundingBox()).y;
-  assert.ok(firstHeadlineY < 300, `first mobile headline is above the 300px mark (actual ${firstHeadlineY})`);
+  assert.ok(firstHeadlineY > 0 && firstHeadlineY < 300, `first mobile headline is above the 300px mark (actual ${firstHeadlineY})`);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.screenshot({ path: join(tmpdir(), "gcdsignal-desktop-qa.png") });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("main", { name: "Essential Brief" }).evaluate((element) => { element.scrollTop = 700; });
+  await page.evaluate(() => window.scrollTo(0, innerHeight + 100));
+  assert.ok(await page.evaluate(() => window.scrollY > innerHeight), "Brief scrolls with the document");
   assert.equal((await dbRecords(page)).filter((record) => record.readAt).length, 0, "scrolling never marks stories read");
-  await page.getByRole("main", { name: "Essential Brief" }).evaluate((element) => { element.scrollTop = 0; });
+  await page.getByRole("button", { name: "Back to top", exact: true }).click();
+  await page.waitForFunction(() => window.scrollY === 0);
   const first = page.locator("main article").first();
   assert.equal(await first.locator("details[data-story-details]").getAttribute("open"), null, "Brief story Details start collapsed");
   assert.equal(await first.locator(".story-details-body").isVisible(), false, "collapsed Brief stories keep secondary actions out of the reading flow");
@@ -341,6 +380,13 @@ try {
   await page.getByRole("dialog").waitFor();
   await page.getByRole("button", { name: "Close story", exact: true }).click();
   await page.getByRole("dialog").waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "9 unread", exact: true }).click();
+  assert.equal(await page.locator("main article").count(), 9, "the unread filter hides the story just marked read");
+  assert.equal(await page.locator('main article a[href="https://rss.example/news/0/0"]').count(), 0);
+  await page.getByRole("button", { name: "All stories", exact: true }).click();
+  await page.locator("main article").nth(9).waitFor();
+  await openStoryDetails(first);
+  await first.getByRole("button", { name: "Mark unread", exact: true }).waitFor();
   const drawer = await settings(page, true);
   assert.equal(await drawer.getByRole("button", { name: "Broad", exact: true }).getAttribute("aria-pressed"), "true");
   assert.equal(await drawer.getByRole("checkbox", { name: "Show Bluesky", exact: true }).isChecked(), false, "Bluesky starts disabled");
@@ -434,11 +480,14 @@ try {
   await page.getByRole("region", { name: "Research library", exact: true }).getByText("Collection: Work AI · Has note", { exact: true }).waitFor();
   assert.equal(await page.getByRole("region", { name: "Research library", exact: true }).locator("article").count(), 1, "personal notes are searchable after reload");
 
+  await page.setViewportSize({ width: 1440, height: 844 });
   await mainNav(page, "Deck");
   await page.locator('[data-feed-id="x-discovery"]').waitFor();
   const deckIds = await page.locator(".deck-scroll [data-feed-id]").evaluateAll((elements) => elements.map((element) => element.dataset.feedId));
   assert.equal(deckIds.indexOf("x-discovery"), deckIds.indexOf("rss") + 1, "the default Deck puts X beside RSS");
-  await page.setViewportSize({ width: 1440, height: 844 });
+  await page.getByRole("heading", { name: "AI model release from public coverage", exact: true }).waitFor();
+  assert.ok(requests.some((request) => new URL(request).pathname === "/api/feeds/x-discovery"), "Deck loads X discoveries");
+  assert.deepEqual((await assertDeckFlow(page, 1440)).slice(0, 2).map(({ id }) => id), ["rss", "x-discovery"], "the first two visible feeds are AI News and X");
   await page.mouse.move(0, 0);
   const comfortableStyle = await matchingXColumn(page);
   await page.screenshot({ path: join(tmpdir(), "gcdsignal-x-deck-comfortable-light.png") });
@@ -461,28 +510,55 @@ try {
     previousSize = style.fontSize;
   }
   assert.equal(await page.locator("html").getAttribute("data-text"), "xl", "Largest selects the XL text scale before zoom checks");
+  await selectSource(page, "Hacker News");
   const longHeader = page.locator('[data-feed-id="hackernews"]');
-  await longHeader.scrollIntoViewIfNeeded();
   const longHeading = longHeader.locator(".col-header h2");
   await longHeading.waitFor();
   assert.equal(await longHeading.getAttribute("title"), "Hacker News", "a longer truncated column heading retains its full tooltip");
   for (const percent of [125, 150, 200]) await assertColumnHeadersAtZoomReflow(page, percent);
   await page.setViewportSize({ width: 1440, height: 844 });
+  await selectSource(page, "AI News");
   await page.screenshot({ path: join(tmpdir(), "gcdsignal-x-matched-columns-qa.png") });
   const restoreStyle = await settings(page, true);
   await restoreStyle.getByRole("button", { name: "Medium", exact: true }).click();
   await restoreStyle.getByRole("button", { name: "Comfortable", exact: true }).click();
   await restoreStyle.getByRole("button", { name: originalDark ? "Switch to dark mode" : "Switch to light mode", exact: true }).click();
   await settings(page, false);
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 1440, height: 1024 });
+  const feeds = await assertDeckFlow(page, 1440);
+  assert.ok(feeds[0].extraHeight > 0 && feeds[2].extraHeight > 0, "two long feeds overflow independently");
+  assert.equal(feeds[1].extraHeight, 0, "the single X discovery fits without a scrollbar");
+  await wheelFeed(page, "rss", 250);
+  await wheelFeed(page, "youtube", 170);
+  await wheelFeed(page, "x-discovery", 300, false);
+  await wheelFeed(page, "rss", 10000);
+  await wheelFeed(page, "rss", 200, false);
+  await wheelFeed(page, "rss", -10000);
+  await wheelFeed(page, "rss", -200, false);
+  await wheelFeed(page, "youtube", -10000);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await assertDeckFlow(page, 844);
+  await wheelFeed(page, "rss", 150);
+  await wheelFeed(page, "rss", -10000);
+  for (const width of [320, 390, 743, 744, 1024, 1099, 1100, 1440, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    assert.equal((await assertDeckFlow(page, width))[0].id, "rss", `selected source stays first at ${width}`);
+  }
+  const mobilePosition = await wheelFeed(page, "rss", 160);
+  await page.getByRole("button", { name: "Next source", exact: true }).click();
+  await page.locator('[data-feed-id="x-discovery"] article').first().waitFor();
+  await page.getByRole("button", { name: "Previous source", exact: true }).click();
+  const rssArticles = page.locator('[data-feed-id="rss"] article');
+  await rssArticles.first().waitFor();
+  const rssColumn = page.locator('[data-feed-id="rss"]');
+  assert.equal(await rssColumn.evaluate((column) => column.scrollTop), mobilePosition, "switching back restores this source’s position");
+  assert.equal(await rssArticles.count(), 8, "Deck initially shows a manageable batch of stories");
+  await page.getByRole("button", { name: "Show more AI News", exact: true }).click();
+  await rssArticles.nth(8).waitFor();
+  assert.ok(await rssColumn.evaluate((column) => column.scrollTop > 200), "Show more keeps the reading position inside AI News");
+  await assertDeckViewport(page);
+  await wheelFeed(page, "rss", -10000);
   const rssFocus = page.getByRole("button", { name: "Focus AI News", exact: true });
-  await rssFocus.waitFor();
-  await page.locator('[data-feed-id="rss"] article').first().waitFor();
-  await rssFocus.scrollIntoViewIfNeeded();
-  const rssScroll = page.locator('[data-feed-id="rss"] .feed-scroll');
-  await rssScroll.evaluate((element) => { element.scrollTop = 260; });
-  const rssTop = await rssScroll.evaluate((element) => element.scrollTop);
-  const deckLeft = await page.locator(".deck-scroll").evaluate((element) => element.scrollLeft);
   await rssFocus.click();
   const deckExitFocus = page.getByRole("button", { name: "Exit focus", exact: true });
   await deckExitFocus.waitFor();
@@ -491,17 +567,15 @@ try {
   assert.equal(await deckExitFocus.count(), 1, "Deck focus exposes one Exit focus control");
   assert.equal(await deckExitFocus.evaluate((element) => element === document.activeElement), true, "Deck focus moves keyboard focus to its exit control");
   assert.equal(await page.locator("[data-feed-id]:visible").count(), 1);
-  await rssScroll.evaluate((element) => { element.scrollTop += 180; });
-  const focusedRssTop = await rssScroll.evaluate((element) => element.scrollTop);
-  assert.ok(focusedRssTop > rssTop, "the focused column remains independently scrollable");
+  await wheelFeed(page, "rss", 260);
   await page.keyboard.press("Escape");
   await rssFocus.waitFor();
   await page.locator(".reader-header").waitFor({ state: "visible" });
   await page.getByRole("contentinfo", { name: "Deck status", exact: true }).waitFor({ state: "visible" });
   await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Focus AI News");
   assert.equal(await rssFocus.evaluate((element) => element === document.activeElement), true, "Escape restores focus to the Deck entry control");
-  assert.ok(Math.abs(await page.locator(".deck-scroll").evaluate((element) => element.scrollLeft) - deckLeft) <= 1, "focus exit restores deck position");
-  assert.ok(Math.abs(await rssScroll.evaluate((element) => element.scrollTop) - focusedRssTop) <= 1, "focus exit preserves the column reading position");
+  await assertDeckViewport(page);
+  await selectSource(page, "AI on X");
   const xFocus = page.getByRole("button", { name: "Focus AI on X", exact: true });
   await xFocus.click();
   assert.deepEqual(await page.locator("[data-feed-id]:visible").evaluateAll((elements) => elements.map((element) => element.dataset.feedId)), ["x-discovery"], "Deck focus isolates the X column");
@@ -517,27 +591,30 @@ try {
   assert.ok(await page.evaluate(() => !!document.activeElement.closest("dialog")));
   await page.keyboard.press("Escape");
   await page.getByRole("dialog").waitFor({ state: "detached" });
-  await mainNav(page, "Brief");
+  await xFocus.click();
+  await page.keyboard.press("Control+k");
+  const hideFocused = page.getByRole("dialog", { name: "Command palette", exact: true });
+  await hideFocused.getByRole("textbox", { name: "Command", exact: true }).fill("hide ai on x");
+  await hideFocused.getByRole("textbox", { name: "Command", exact: true }).press("Enter");
+  await page.locator('[data-feed-id="x-discovery"]').waitFor({ state: "detached" });
+  await page.locator(".reader-header").waitFor();
+  assert.equal(await page.locator('[data-focus-mode="true"]').count(), 0, "hiding a focused source exits Focus");
   const xPanel = page.getByRole("region", { name: "AI on X column", exact: true });
-  await xPanel.waitFor();
-  const hideX = await settings(page, true);
-  await hideX.getByRole("checkbox", { name: "Show AI on X", exact: true }).uncheck();
-  await settings(page, false);
-  assert.equal(await xPanel.count(), 0, "hiding X removes it from the homepage");
-  await mainNav(page, "Deck");
-  assert.equal(await page.locator('[data-feed-id="x-discovery"]').count(), 0, "the same visibility choice hides the Deck column");
   await mainNav(page, "Brief");
   await page.reload();
-  await page.getByRole("heading", { name: "The essential Brief", exact: true }).waitFor();
-  assert.equal(await xPanel.count(), 0, "the hidden X choice survives reload");
+  await page.getByRole("heading", { name: "Today in AI", exact: true }).waitFor();
+  assert.equal(await xPanel.count(), 0, "Brief remains free of X after reload");
   const showX = await settings(page, true);
   assert.equal(await showX.getByRole("checkbox", { name: "Show AI on X", exact: true }).isChecked(), false);
   await showX.getByRole("checkbox", { name: "Show AI on X", exact: true }).check();
   await settings(page, false);
-  await page.getByRole("button", { name: "Jump to X column", exact: true }).click();
+  assert.equal(await xPanel.count(), 0, "enabling X does not add a rail to Brief");
+  await mainNav(page, "Deck");
+  await selectSource(page, "AI on X");
+  assert.equal(await page.locator('[data-focus-mode="true"]').count(), 0, "re-enabling a hidden focused source leaves Focus off");
   await xPanel.getByRole("region", { name: "X discoveries", exact: true }).waitFor();
   assert.equal(await page.getByRole("dialog").count(), 0, "X is inline, not a separate page or dialog");
-  assert.equal(await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Brief", exact: true }).getAttribute("aria-current"), "page");
+  assert.equal(await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Deck", exact: true }).getAttribute("aria-current"), "page");
   assert.equal(await xPanel.getByRole("button", { name: "Saved sources", exact: true }).getAttribute("aria-pressed"), "false", "the X column starts with automatic discovery");
   await xPanel.getByRole("button", { name: "Saved sources", exact: true }).click();
   await xPanel.getByRole("heading", { name: "Build your X reading space", exact: true }).waitFor();
@@ -550,10 +627,10 @@ try {
   assert.equal(external.filter((url) => /(?:twitter|x)\.com/.test(url)).length, 0, "X stays unrequested until explicit consent");
   for (const width of [320, 360, 390, 430, 768, 1440]) {
     await page.setViewportSize({ width, height: 844 });
-    await assertNoPageOverflow(page, width, "X source layout");
+    await assertDeckFlow(page, width);
     await touchTarget(xPanel.getByRole("button", { name: "Load embed", exact: true }), `X consent at ${width}`);
     if (width === 390 || width === 1440) {
-      await xPanel.locator("[data-x-scroll]").evaluate((element) => { element.scrollTop = 0; });
+      await page.locator('[data-feed-id="x-discovery"]').evaluate((column) => { column.scrollTop = 0; });
       await page.screenshot({ path: join(tmpdir(), `gcdsignal-x-${width === 390 ? "mobile" : "desktop"}-qa.png`) });
     }
   }
@@ -572,18 +649,29 @@ try {
   assert.equal(await xPanel.getByRole("link", { name: "Open on X ↗", exact: true }).getAttribute("href"), "https://x.com/OpenAI", "X accepts a simple account handle");
   assert.equal(external.filter((url) => url === "https://platform.twitter.com/widgets.js").length, attempts + 1, "choosing another account requires fresh consent");
   await page.reload();
-  await page.getByRole("button", { name: "Jump to X column", exact: true }).click();
+  await selectSource(page, "AI on X");
   await xPanel.getByRole("button", { name: "Saved sources", exact: true }).click();
   await xPanel.getByRole("button", { name: "Load embed", exact: true }).waitFor();
   assert.equal(await xPanel.getByRole("link", { name: "Open on X ↗", exact: true }).getAttribute("href"), "https://x.com/i/lists/123456789", "saved X sources survive reload");
   assert.equal(external.filter((url) => url === "https://platform.twitter.com/widgets.js").length, attempts + 1, "restoring an X source does not load it automatically");
   assert.ok(!requests.some((request) => new URL(request).pathname === "/api/feeds/bluesky"), "default Brief, Deck and Library do not request Bluesky");
+  const sourceSettings = await settings(page, true);
+  await sourceSettings.getByRole("checkbox", { name: "Show Bluesky", exact: true }).check();
+  await settings(page, false);
+  const picker = page.getByRole("combobox", { name: "Choose source", exact: true });
+  await picker.selectOption("bluesky");
+  await page.locator('[data-feed-id="bluesky"]').waitFor();
+  assert.equal((await assertDeckFlow(page, 390))[0].id, "bluesky", "the compact picker reaches an additional source");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  assert.equal((await assertDeckFlow(page, 1440))[0].id, "bluesky", "the extra source stays selected on desktop");
+  await picker.selectOption("rss");
+  await page.getByRole("group", { name: "Deck sources" }).getByRole("button", { name: "AI News", pressed: true }).waitFor();
   await context.close();
 
   for (const version of [6, 7]) {
     const migration = await setup({ v: version, view: version === 6 ? "foryou" : "brief", contentMode: "builder", hidden, refreshMs: 0, followedTopics: ["research"], density: "compact", textScale: "lg" });
     await migration.page.goto(appUrl);
-    await migration.page.getByRole("heading", { name: "The essential Brief", exact: true }).waitFor();
+    await migration.page.getByRole("heading", { name: "Today in AI", exact: true }).waitFor();
     const migratedSettings = await settings(migration.page, true);
     assert.equal(await migratedSettings.getByRole("button", { name: version === 6 ? "Broad" : "Builder", exact: true }).getAttribute("aria-pressed"), "true", `v${version} content-mode migration`);
     assert.equal(await migratedSettings.getByRole("checkbox", { name: "Show Bluesky", exact: true }).isChecked(), false, `v${version} disables Bluesky`);
@@ -602,19 +690,18 @@ try {
   await held.page.goto(appUrl);
   await held.page.locator("main article").nth(9).waitFor();
   await held.page.getByText("Partial coverage", { exact: true }).waitFor();
-  const scroll = held.page.getByRole("main", { name: "Essential Brief", exact: true });
-  await scroll.evaluate((element) => { element.scrollTop = 600; });
+  await held.page.evaluate(() => window.scrollTo(0, 600));
   const before = await held.page.locator("main article").first().getAttribute("data-item-key");
   generation++;
   await held.page.clock.fastForward(301000);
   const pending = held.page.getByRole("button", { name: "New coverage available · Update brief", exact: true });
   await pending.waitFor();
   assert.equal(await held.page.locator("main article").first().getAttribute("data-item-key"), before, "polling does not replace a scrolled reading list");
-  assert.ok(await scroll.evaluate((element) => element.scrollTop > 400), "reading position survives refresh");
+  assert.ok(await held.page.evaluate(() => window.scrollY > 400), "reading position survives refresh");
   await pending.click();
   await held.page.clock.runFor(100);
   assert.notEqual(await held.page.locator("main article").first().getAttribute("data-item-key"), before, "new coverage applies only when requested");
-  assert.equal(await scroll.evaluate((element) => element.scrollTop), 0);
+  assert.equal(await held.page.evaluate(() => window.scrollY), 0);
   await held.context.close();
 
   const legacy = await setup({ v: 10, view: "deck", hidden, refreshMs: 0,
@@ -624,11 +711,7 @@ try {
   await legacy.page.locator('[data-feed-id="rss"] article').first().waitFor();
   assert.equal(await legacy.page.locator("[data-feed-id]").first().getAttribute("data-feed-id"), "rss");
   assert.equal(await legacy.page.locator('[data-feed-id="reddit"], [data-feed-id="custom:r1"]').count(), 0);
-  const deckTabs = legacy.page.getByRole("group", { name: "Deck sources" });
-  for (const name of ["AI on X", "AI News"]) {
-    await deckTabs.getByRole("button", { name, exact: true }).click();
-    await deckTabs.getByRole("button", { name, pressed: true }).waitFor();
-  }
+  for (const name of ["AI on X", "AI News"]) await selectSource(legacy.page, name);
   const legacySettings = await settings(legacy.page, true);
   assert.equal(await legacySettings.getByRole("checkbox", { name: /Reddit|Old community/ }).count(), 0);
   await legacySettings.getByRole("button", { name: "Add feed", exact: true }).click();
@@ -655,7 +738,7 @@ try {
   assert.equal(await routed.page.evaluate(() => JSON.parse(localStorage.getItem("gcdsignal:prefs")).category), "research", "a category choice is stored on click");
   await routedNav.getByRole("link", { name: "Brief", exact: true }).click();
   await routed.page.waitForURL((url) => url.pathname === "/" && url.searchParams.get("cat") === "research");
-  await routed.page.getByRole("heading", { name: "The essential Brief", exact: true }).waitFor();
+  await routed.page.getByRole("heading", { name: "Today in AI", exact: true }).waitFor();
   assert.equal(await routed.page.title(), "gcd signal — your essential AI brief");
   await routed.page.goBack();
   await routed.page.waitForURL((url) => url.pathname === "/deck" && url.searchParams.get("cat") === "research");
@@ -673,16 +756,16 @@ try {
   assert.equal(await routedNav.getByRole("link", { name: "Library", exact: true }).getAttribute("aria-current"), "page", "/library deep-links to the Library");
   assert.equal(await routedTabs.count(), 0, "the Library has no category row");
   await routed.page.goto(`${base}/?cat=research`);
-  await routed.page.getByRole("heading", { name: "The essential Brief", exact: true }).waitFor();
+  await routed.page.getByRole("heading", { name: "Today in AI", exact: true }).waitFor();
   assert.equal(new URL(routed.page.url()).pathname, "/", "an explicit ?cat deep link stays on the Brief even though Library was stored last");
   assert.equal(await routedTabs.getByRole("link", { name: "Research", exact: true }).getAttribute("aria-current"), "page");
   await routed.page.locator("main article").first().filter({ hasText: "AI research evaluation" }).waitFor();
   await routed.page.goto(`${base}/?cat=nope`);
-  await routed.page.getByRole("heading", { name: "The essential Brief", exact: true }).waitFor();
+  await routed.page.getByRole("heading", { name: "Today in AI", exact: true }).waitFor();
   assert.equal(await routedTabs.getByRole("link", { name: "Research", exact: true }).getAttribute("aria-current"), "page", "an unknown ?cat falls back to the stored category");
   await routed.context.close();
   assert.deepEqual(errors, [], "no client runtime errors");
-  console.log("PASS: Brief/Broad and X home-column defaults, opt-in Bluesky, retired source removal, preference migrations, collapsed story Details, coverage, window/category requests, explicit read/save, library search/notes/reload, 320–1440px layouts, mobile column jumps, desktop side-by-side columns, matching X/RSS column and row styles, light/dark themes, all text scales plus 125–200% browser-zoom-equivalent layout reflow, X hide/show/reload, one-click Settings gear/drawer, touch targets, settings controls/focus, home/deck focus exit and restoration, X consent/retry/fallback/reload, held refresh, URL routes for views and categories with back/forward.");
+  console.log("PASS: Full-width Brief/Broad defaults, opt-in Bluesky, retired source removal, preference migrations, collapsed story Details, coverage, window/category requests, explicit read/save, library search/notes/reload, 320–1440px layouts, responsive Deck source switching, isolated column wheel scrolling, sticky headings and progressive loading, matching X/RSS column and row styles, light/dark themes, all text scales plus 125–200% browser-zoom-equivalent layout reflow, X hide/show/reload, one-click Settings gear/drawer, touch targets, settings controls/focus, home/deck focus exit and restoration, X consent/retry/fallback/reload, held refresh, URL routes for views and categories with back/forward.");
   console.log("Screenshots: " + join(tmpdir(), "gcdsignal-mobile-qa.png") + " and " + join(tmpdir(), "gcdsignal-desktop-qa.png"));
   console.log("Settings and X screenshots: " + ["settings-mobile", "settings-desktop", "x-mobile", "x-desktop"].map((name) => join(tmpdir(), `gcdsignal-${name}-qa.png`)).join(", "));
 } finally { await browser.close(); }

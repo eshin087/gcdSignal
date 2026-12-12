@@ -1,3 +1,4 @@
+import { cardExcerpt } from "./card-excerpt";
 import { SOURCE_LABELS } from "./feeds";
 import { reportingPublisher } from "./stories";
 import type { BriefStory, FeedItem, SourceId } from "./types";
@@ -18,7 +19,7 @@ export interface BriefCard {
 
 /** A publisher's own feed: its text is the publisher's, not a poster's. */
 const ownFeed = (item: FeedItem) => item.source === "rss" || item.source === "papers";
-const hasText = (item: FeedItem) => Boolean(item.excerpt?.trim());
+
 
 /** Who wrote an item's text: the feed or community it came from, never the site it links to. */
 const textCredit = (item: FeedItem) => item.sourceMeta ?? SOURCE_LABELS[item.source];
@@ -27,6 +28,16 @@ const textCredit = (item: FeedItem) => item.sourceMeta ?? SOURCE_LABELS[item.sou
 export function originLabel(item: FeedItem): string {
   if (ownFeed(item) && !item.externalUrl && item.sourceMeta) return item.sourceMeta;
   return reportingPublisher(item) ?? textCredit(item);
+}
+
+/** Offer one other publisher inline. Another share of the original doesn't count. */
+export function otherReport([first, ...rest]: FeedItem[]) {
+  if (!first) return;
+  const original = reportingPublisher(first);
+  return rest.find((item) => {
+    const publisher = reportingPublisher(item);
+    return publisher && publisher !== original;
+  });
 }
 
 /**
@@ -51,13 +62,14 @@ export function briefCard(story: BriefStory): BriefCard | null {
   const members = story.members ?? [];
   const first = members[0];
   if (!first) return null;
-  const summarized = members.find((item) => ownFeed(item) && hasText(item)) ?? (hasText(first) ? first : undefined);
+  const summarized = members.find((item) => ownFeed(item) && cardExcerpt(item)) ?? first;
+  const text = cardExcerpt(summarized);
   const counted = members
     .filter((item) => item.source === "hackernews" && (item.score ?? 0) > 0)
     .sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || a.id.localeCompare(b.id))[0];
   return {
     origin: originLabel(first),
-    ...(summarized ? { excerpt: { text: summarized.excerpt!.trim(), credit: textCredit(summarized) } } : {}),
+    ...(text ? { excerpt: { text, credit: textCredit(summarized) } } : {}),
     publishers: story.publishers?.length ?? 0,
     ...(counted ? { points: { count: counted.score!, platform: counted.source } } : {}),
     ...(story.comments ? { comments: story.comments } : {}),
